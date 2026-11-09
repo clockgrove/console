@@ -1,4 +1,4 @@
-// The session of `pnpm dev:yard` (issue 1002, launched by scripts/dev-yard.mjs). It reuses the
+// The session of `pnpm dev:world` (issue 1002, launched by scripts/dev-world.mjs). It reuses the
 // browser-journey harness (apps/runtime/test/world-owner/native-harness.ts): a disposable
 // PostgreSQL, the explicitly selected pack provisioned, the native runtime in workerd, and
 // the web app on Vite proxying /v1 to it. It prints the world URL and the observer credential, and
@@ -19,16 +19,16 @@ import { createServer } from "../apps/web/node_modules/vite/dist/node/index.js";
 import { worldRoutePath } from "../apps/web/src/world-route.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const pack = process.env.CLOCKGROVE_DEV_WORLD_PACK ?? "raccoons";
-const CONFIG = "scripts/dev-yard.vitest.config.ts";
+const pack = process.env.CLOCKGROVE_DEV_WORLD_PACK ?? "fixture/reference";
+const CONFIG = "scripts/dev-world.vitest.config.ts";
 /**
  * One session's bound (issue 1002 decision: 4 h covers a pilot session; restart for more), overridden by
- * CLOCKGROVE_DEV_YARD_HOURS, which scripts/dev-yard.mjs validates.
+ * CLOCKGROVE_DEV_WORLD_HOURS, which scripts/dev-world.mjs validates.
  */
-const SESSION_MS = Number(process.env.CLOCKGROVE_DEV_YARD_HOURS ?? 4) * 60 * 60_000;
-const CREDENTIAL = "yard-observer";
-/** Names the file whose existence asks the session to stop; scripts/dev-yard.mjs sets it. */
-const STOP_VARIABLE = "CLOCKGROVE_DEV_YARD_STOP";
+const SESSION_MS = Number(process.env.CLOCKGROVE_DEV_WORLD_HOURS ?? 4) * 60 * 60_000;
+const CREDENTIAL = "hall-observer";
+/** Names the file whose existence asks the session to stop; scripts/dev-world.mjs sets it. */
+const STOP_VARIABLE = "CLOCKGROVE_DEV_WORLD_STOP";
 
 /** Resolves when the launcher asks to stop (checked every 500 ms) or the session bound passes. */
 async function stopped() {
@@ -37,9 +37,9 @@ async function stopped() {
     if (stopFile !== undefined && existsSync(stopFile)) return;
 }
 
-it("serves the living yard", async () => {
+it("serves the living hall", async () => {
   if (!isNativeWorldOwnerChild()) {
-    await runNativeWorldOwnerProcess("scripts/dev-yard.session.mjs", pack, {
+    await runNativeWorldOwnerProcess("scripts/dev-world.session.mjs", pack, {
       vitestConfig: CONFIG,
       timeoutMs: SESSION_MS + 60_000,
       inheritOutput: true,

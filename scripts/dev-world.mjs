@@ -1,5 +1,5 @@
-// `pnpm dev:yard`: the local living-yard checkpoint. The session itself is
-// scripts/dev-yard.session.mjs, run through Vitest. Vitest exits at once on Ctrl-C, before the
+// `pnpm dev:world`: the local living-hall checkpoint. The session itself is
+// scripts/dev-world.session.mjs, run through Vitest. Vitest exits at once on Ctrl-C, before the
 // harness can stop PostgreSQL and remove its temporary directories, so this launcher runs it in its
 // own process group and turns Ctrl-C, SIGTERM or a closed terminal (SIGHUP) into a stop file the session watches. The session
 // then returns and the harness tears everything down as it does after a journey.
@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 const usage =
-  "Usage: node scripts/dev-yard.mjs [--pack <pack-directory> --shell <shell-json> --assets <static-directory>]";
+  "Usage: node scripts/dev-world.mjs [--pack <pack-directory> --shell <shell-json> --assets <static-directory>]";
 let inputs = {};
 try {
   const { values, tokens } = parseArgs({
@@ -49,24 +49,24 @@ const vitest = path.join(
   path.dirname(createRequire(import.meta.url).resolve("vitest/package.json")),
   "vitest.mjs",
 );
-// CLOCKGROVE_DEV_YARD_HOURS overrides the 4 h session bound (and the credential's lifetime).
-const hours = process.env.CLOCKGROVE_DEV_YARD_HOURS;
+// CLOCKGROVE_DEV_WORLD_HOURS overrides the 4 h session bound (and the credential's lifetime).
+const hours = process.env.CLOCKGROVE_DEV_WORLD_HOURS;
 if (hours !== undefined && !(Number(hours) > 0)) {
   process.stderr.write(
-    `CLOCKGROVE_DEV_YARD_HOURS must be a positive number of hours, not "${hours}".\n`,
+    `CLOCKGROVE_DEV_WORLD_HOURS must be a positive number of hours, not "${hours}".\n`,
   );
   process.exit(2);
 }
-const control = await mkdtemp(path.join(tmpdir(), "clockgrove-dev-yard-"));
+const control = await mkdtemp(path.join(tmpdir(), "clockgrove-dev-hall-"));
 const stopFile = path.join(control, "stop");
 const session = spawn(
   process.execPath,
-  [vitest, "run", "--config", "scripts/dev-yard.vitest.config.ts"],
+  [vitest, "run", "--config", "scripts/dev-world.vitest.config.ts"],
   {
     cwd: root,
     stdio: ["ignore", "pipe", "pipe"],
     detached: true,
-    env: { ...process.env, ...inputs, CLOCKGROVE_DEV_YARD_STOP: stopFile },
+    env: { ...process.env, ...inputs, CLOCKGROVE_DEV_WORLD_STOP: stopFile },
   },
 );
 // The session writes through this launcher, never to the terminal itself, so a closed terminal
@@ -76,7 +76,7 @@ session.stdout.on("data", (chunk) => process.stdout.writable && process.stdout.w
 session.stderr.on("data", (chunk) => process.stderr.writable && process.stderr.write(chunk));
 const stop = () => {
   if (process.stdout.writable)
-    process.stdout.write("\nStopping the living yard and removing its database…\n");
+    process.stdout.write("\nStopping the living hall and removing its database…\n");
   writeFile(stopFile, "stop").catch(() => undefined);
 };
 process.on("SIGINT", stop);
