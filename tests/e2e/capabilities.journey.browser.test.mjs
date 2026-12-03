@@ -43,7 +43,8 @@ it("connects the world's fixture MCP servers, reviews their tools, binds one to 
     await token.fill(mcp.static.token);
     await screen.getByRole("button", { name: "Connect server", exact: true }).click();
     await connected(mcp.static.url);
-    expect(await token.inputValue()).toBe("");
+    // Compared as a boolean, so a failure never prints the token.
+    expect((await token.inputValue()) === "").toBe(true);
 
     // OAuth: the console sends the owner to the issuer's authorization URL, which no browser can
     // open (`.test`). Standing in for the issuer, the journey sends the browser back to the console
@@ -70,7 +71,7 @@ it("connects the world's fixture MCP servers, reviews their tools, binds one to 
       .getByText(/Status: active$/u)
       .waitFor();
     // The callback's parameters leave the address once the console has used them.
-    expect(new URL(page.url()).search).toBe("");
+    expect(new URL(page.url()).search === "").toBe(true);
 
     // Each server's tools start disabled; the owner reviews each as a read and enables it.
     for (const url of [mcp.anonymous, mcp.static.url, mcp.oauth.url]) {
