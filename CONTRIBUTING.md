@@ -1,0 +1,25 @@
+# Contributing to the Clockgrove console
+
+Until 1.0, the console does not accept pull requests from outside contributors: the design is still changing quickly. Issues are welcome, and so are private security reports ([SECURITY.md](SECURITY.md)). The rules below are how the maintainers work, and they will apply to everyone after 1.0.
+
+The console is licensed under the [MIT License](LICENSE). Contributions are accepted under the MIT License: by opening a pull request you agree that your contribution is licensed under it, and you confirm that you have the right to license it so.
+
+## Before you start
+
+- Set up a checkout with the [quick start](README.md#quick-start).
+- Read [AGENTS.md](AGENTS.md) for the repository rules. They apply to human and agent contributors alike.
+- A change the engine must make first (a protocol route, a contract, a world the tests can start) is an issue on [clockgrove/clockgrove](https://github.com/clockgrove/clockgrove/issues). The console then moves `CLOCKGROVE_COMMIT` to the commit that has it.
+
+## Issues
+
+Search the existing issues first. Each issue has a native issue type: `Feature` for a product capability, `Task` for maintenance or investigation, `Bug` for a defect. Each open issue has exactly one priority label: `P0`, `P1` or `P2`.
+
+## Pull requests
+
+- Reference the issue the pull request resolves, for example `Fixes #123`, and keep the pull request to that one outcome.
+- Run `pnpm exec biome check --write .`, then `pnpm check`, `pnpm test` and `pnpm build`. Report the commands you ran and their results. The browser journeys run nightly; run them locally (README, "Browser journeys") when you change a tool they cover.
+- Never include credentials, secrets, personal data or private source in an issue, a pull request or a commit.
+
+## Security
+
+Report a suspected vulnerability privately, as [SECURITY.md](SECURITY.md) describes, never in a public issue or pull request.
