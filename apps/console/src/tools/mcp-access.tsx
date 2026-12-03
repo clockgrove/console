@@ -90,7 +90,7 @@ export function WorldMcpAccess() {
     });
   };
   return (
-    <main className="rw-mcp-access">
+    <main className="cg-page">
       <h1>
         {consent ? "Allow an MCP client" : signIn ? "Sign in to Clockgrove MCP" : "MCP access"}
       </h1>
@@ -213,7 +213,7 @@ export function WorldMcpAccess() {
         )
       )}
       {error !== "" && <p role="alert">{error}</p>}
-      <a href="/">Return to worlds</a>
+      <a href="/">Return to the console</a>
     </main>
   );
 }

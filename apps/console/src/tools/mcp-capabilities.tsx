@@ -1,6 +1,5 @@
-import type { BrowserScope } from "@clockgrove/contracts";
 import { type FormEvent, useEffect, useState } from "react";
-import type { SceneSession } from "./scene-api.js";
+import type { ConsoleSession } from "../session.js";
 
 type EffectClass = "read" | "world-write" | "external-write" | "destructive" | "network" | "cost";
 interface Candidate {
@@ -38,13 +37,8 @@ interface Installation {
 }
 
 /** Remote text is rendered as text, never instructions, markup, or capability authority. */
-export function McpCapabilities({
-  session,
-  scope,
-}: {
-  session: SceneSession;
-  scope: BrowserScope;
-}) {
+export function McpCapabilities({ session }: { readonly session: ConsoleSession }) {
+  const { scope } = session;
   const [installations, setInstallations] = useState<Installation[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -54,7 +48,7 @@ export function McpCapabilities({
   const [authKind, setAuthKind] = useState("static");
   const pendingKey = `mcp-oauth:${JSON.stringify([scope.tenantId, scope.worldId, scope.timelineId, scope.spaceId])}`;
   const read = async () => {
-    const result = await session.mcpRequest<{ installations: Installation[] }>(scope, "list");
+    const result = await session.mcpRequest<{ installations: Installation[] }>("list");
     setInstallations(result.installations);
   };
   const run = async (action: () => Promise<void>) => {
@@ -78,14 +72,14 @@ export function McpCapabilities({
       if (installationId && callback.has("state") && callback.has("iss") && callback.has("code")) {
         sessionStorage.removeItem(pendingKey);
         history.replaceState(null, "", location.pathname);
-        await session.mcpRequest(scope, "oauth-callback", {
+        await session.mcpRequest("oauth-callback", {
           installationId,
           state: callback.get("state"),
           iss: callback.get("iss"),
           code: callback.get("code"),
         });
       }
-      return session.mcpRequest<{ installations: Installation[] }>(scope, "list");
+      return session.mcpRequest<{ installations: Installation[] }>("list");
     };
     load()
       .then(
@@ -102,10 +96,10 @@ export function McpCapabilities({
     return () => {
       current = false;
     };
-  }, [session, scope, pendingKey]);
+  }, [session, pendingKey]);
   const change = (operation: string, payload: object) =>
     run(async () => {
-      await session.mcpRequest(scope, operation, payload);
+      await session.mcpRequest(operation, payload);
       await read();
       setNotice("Canonical capability state updated.");
     });
@@ -116,7 +110,6 @@ export function McpCapabilities({
     void run(async () => {
       const installationId = crypto.randomUUID();
       const result = await session.mcpRequest<{ authorizationUrl?: string }>(
-        scope,
         authKind === "static" ? "connect-static" : authKind === "oauth" ? "oauth-begin" : "connect",
         {
           installationId,
@@ -134,7 +127,7 @@ export function McpCapabilities({
     });
   };
   return (
-    <section className="rw-mcp" aria-label="Capabilities" aria-busy={busy}>
+    <section className="cg-mcp" aria-label="Capabilities" aria-busy={busy}>
       <h2>Remote capabilities</h2>
       <p>
         Installation authority is required. Review exact tool versions before granting actor access.

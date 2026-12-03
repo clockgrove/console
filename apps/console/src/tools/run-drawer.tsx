@@ -1,6 +1,6 @@
 import type { RunWalk } from "@clockgrove/contracts";
 import { useEffect, useState } from "react";
-import type { SceneSession } from "../scene-api.js";
+import type { ConsoleSession } from "../session.js";
 
 function cost(steps: readonly { readonly costMicrousd: number | null }[]): string {
   const known = steps.filter((step) => step.costMicrousd !== null);
@@ -17,7 +17,7 @@ export function RunDrawer({
   onRevoked,
   refresh = "",
 }: {
-  readonly session: SceneSession;
+  readonly session: ConsoleSession;
   readonly sessionId: string;
   readonly inputMessageId: string;
   readonly onClose: () => void;
