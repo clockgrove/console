@@ -16,7 +16,7 @@ This repository is the owner console for Clockgrove worlds: a public, MIT-licens
 - **Hard razor on tests.** Keep a test only when it proves real user-visible behaviour through the real path. No test file runs longer than 60 s (`tests/test-file-limit.mjs`).
 - **Keep CI light.** `ci.yml` (every pull request and merge-queue entry) runs only the fast jobs: REUSE, `pnpm check`, `pnpm test`, `pnpm build`. The browser journeys run in `browser.yml`, nightly, on dispatch and on a pull request labelled `browser`.
 - **Pin every Action by its full commit SHA** with its version in a comment, on the engine's runner image (`ubuntu-26.04`).
-- **Credentials stay in memory.** The console never writes a credential or token to storage, a URL or a log; the browser journeys check the ones they issue.
+- **Credentials stay in memory.** The console never writes a credential or token to storage, a URL or a log; the browser journeys check the ones they issue. The one exception is `pnpm dev`: it prints its local world's owner and player credentials on its terminal, as the engine's world command does in its ready line, because the console's sign-in takes one and nothing else hands it over. They are new every run, for a loopback world, and end with it; treat them as secrets all the same.
 - Run every command through `mise exec --` (or an activated mise shell): `mise.toml` pins Node.js and pnpm.
 - Never use `pgrep -f` or `pkill -f`.
 - Use an existing library before writing your own, and name the choice in the pull request.

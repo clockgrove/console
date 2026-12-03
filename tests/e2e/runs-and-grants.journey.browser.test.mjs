@@ -2,6 +2,8 @@ import { expect, it } from "vitest";
 import { axeViolations, openWorld, withConsole } from "./world.mjs";
 
 const ACTOR = "fixture.keeper";
+/** A second actor of the fixture world, whose policy the player owns. */
+const COMPANION = "fixture.companion";
 
 it("shows a turn's run evidence and the world's runs, revokes an internal grant, and hides both without the grants", async () => {
   await withConsole(async ({ ready, world, origin, page, talk }) => {
@@ -95,10 +97,45 @@ it("shows a turn's run evidence and the world's runs, revokes an internal grant,
         .revokedCapabilities,
     ).toEqual(["perception.list"]);
 
-    // The world's player, without the inspect and operate grants, sees its own turn but neither
-    // the run details, the grants nor the debugger.
+    // Another member's policy: the player configures a second actor first, on its own conversation
+    // (a configuration needs only the command grant), so the policy is the player's. The owner then
+    // sees its revocations, but neither its budget nor a revoke.
     const player = ready.player.credential;
     const played = talk(player);
+    const companionSession = await played.open(COMPANION);
+    const configured = await world.interact(
+      { credential: player, scope: ready.scope },
+      "/v1/runtime/activations/configure",
+      {
+        actorId: COMPANION,
+        configuration: {
+          id: "player-heartbeat",
+          sessionId: companionSession,
+          kind: "heartbeat",
+          nextWakeAt: null,
+          intervalMs: null,
+          input: "",
+          priority: 1,
+          enabled: false,
+          compiledRoutine: "noop",
+        },
+        policy: { allowModel: false, modelBudget: 0, revokedCapabilities: ["perception.list"] },
+      },
+      true,
+    );
+    expect(configured.status, `configure: ${configured.refused}`).toBe(200);
+    await openWorld(page, origin, ready, owner);
+    await page.getByLabel("Actor", { exact: true }).selectOption(COMPANION);
+    await grants.getByText(/^Another member owns this actor's policy/u).waitFor();
+    await capabilities
+      .getByRole("listitem")
+      .filter({ hasText: /^perception\.list · read · 1 call per turn · revoked$/u })
+      .waitFor();
+    expect(await grants.getByText(/^Model budget:/u).count()).toBe(0);
+    expect(await grants.getByRole("button").count()).toBe(0);
+
+    // The world's player, without the inspect and operate grants, sees its own turn but neither
+    // the run details, the grants nor the debugger.
     const playerSession = await played.open(ACTOR);
     expect("refused" in (await played.send(playerSession, "hello"))).toBe(false);
     let inspected = 0;
