@@ -12,20 +12,21 @@ on:
     types: [opened, synchronize, reopened, labeled]
 
 concurrency:
-  group: browser-${{ github.ref }}
-  cancel-in-progress: false
+  group: browser-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
   journeys:
-    # On a pull request: when `browser` itself is added, or on a push while it stays; adding any
-    # other label does not run the journeys again.
+    # A pull request runs the journeys when Pendulum made it (a pendulum/ branch) or it carries the
+    # `browser` label, on every event while that holds, so the required `journeys` check always
+    # reports on the head it judges; any other pull request skips them (a skip passes the check).
     if: >-
       github.event_name != 'pull_request' ||
-      (github.event.action == 'labeled' && github.event.label.name == 'browser') ||
-      (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'browser'))
+      startsWith(github.head_ref, 'pendulum/') ||
+      contains(github.event.pull_request.labels.*.name, 'browser')
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
