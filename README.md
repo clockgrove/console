@@ -77,7 +77,7 @@ The console builds against one engine commit, named in [`CLOCKGROVE_COMMIT`](CLO
 
 ### Browser journeys
 
-`tests/e2e` drives the console in headless Chromium against a local world: the run drawer, the world debugger and internal grants. Each journey starts its world with the engine's world command, signs in with the credentials it prints, reaches the world only through the protocol and stops it cleanly. They need PostgreSQL with pgvector and the engine's pinned Chromium:
+`tests/e2e` drives the console in headless Chromium against a local world: the run drawer and the world debugger (`--scenario runs`), internal grants (`--scenario grants`) and the Capabilities screen against the world's fixture MCP servers. Each journey starts its world with the engine's world command, in the named scenario where it needs one, signs in with the credentials it prints, reaches the world only through the protocol and stops it cleanly. They need PostgreSQL with pgvector and the engine's pinned Chromium:
 
 ```bash
 bash scripts/clockgrove.sh toolchain postgresql pgvector browser-deps

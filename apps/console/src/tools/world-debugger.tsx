@@ -393,6 +393,7 @@ function RunDetail({ run }: { readonly run: RunView }) {
             {step.kind} · {step.status}
             {step.model !== null && ` · ${step.model}`}
             {step.tool !== null && ` · ${step.tool}`}
+            {step.outcomeCode !== null && ` · ${step.outcomeCode}`}
             {(step.inputTokens !== null || step.outputTokens !== null) &&
               ` · ${step.inputTokens ?? "unknown"} in / ${step.outputTokens ?? "unknown"} out tokens`}
             {step.costMicrousd !== null && ` · $${(step.costMicrousd / 1e6).toFixed(6)}`}

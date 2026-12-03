@@ -16,18 +16,21 @@ const app = path.join(root, "apps/console");
 const SEED = "console-journeys";
 
 /**
- * Runs `journey({ ready, world, origin, page, talk })` against a new local world. `ready` is the
- * world command's ready line (`ready.owner` and `ready.player` carry the credentials), `world` a
+ * Runs `journey({ ready, world, origin, page, talk })` against a new local world, started in the
+ * fixture pack's named `scenario` when one is given (`--scenario`; the engine's runtime runbook,
+ * "Local world scenarios", lists them). `ready` is the world command's ready line (`ready.owner` and
+ * `ready.player` carry the credentials, `ready.mcp` the world's fixture MCP servers), `world` a
  * `WorldClient` on it and `origin` the console. `talk(credential)` opens and sends a member's Talk
  * turns through @clockgrove/client, as a player client would. The world is stopped with SIGTERM
  * afterwards and must exit 0.
  */
-export async function withConsole(journey) {
-  const local = startWorld({ seed: SEED });
+export async function withConsole(journey, { scenario } = {}) {
+  const local = startWorld({ seed: SEED, scenario });
   let server;
   let browser;
   try {
     const ready = await local.ready;
+    expect(ready.scenario).toBe(scenario ?? null);
     process.env.CLOCKGROVE_WORLD_ORIGIN = ready.origin;
     server = await createServer({
       root: app,
@@ -66,9 +69,17 @@ export async function withConsole(journey) {
 
 /** Signs the console in with `credential` and opens the world's first space. */
 export async function openWorld(page, origin, ready, credential, query = "") {
-  const { scope } = ready;
-  const route = `/worlds/${[scope.tenantId, scope.worldId, scope.timelineId, scope.spaceId].map(encodeURIComponent).join("/")}`;
-  await page.goto(`${origin}${route}${query}`);
+  await page.goto(`${origin}${worldPath(ready)}${query}`);
+  await signIn(page, credential);
+}
+
+/** The console's path of the ready line's world and first space. */
+export function worldPath({ scope }) {
+  return `/worlds/${[scope.tenantId, scope.worldId, scope.timelineId, scope.spaceId].map(encodeURIComponent).join("/")}`;
+}
+
+/** Signs in on the console page already open and waits for the world's scene. */
+export async function signIn(page, credential) {
   await page.getByLabel("Local session credential").fill(credential);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.locator('[data-scene-status="ready"]').waitFor();
