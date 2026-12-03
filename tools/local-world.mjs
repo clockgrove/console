@@ -11,16 +11,23 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 export const WORLD_COMMAND = path.join(root, ".clockgrove/scripts/dev-world.mjs");
 
 /**
- * Starts a world on a free loopback port. `ready` resolves with its ready line, parsed (origin,
- * scene, scope, spaces, pack, seed, owner and player), and rejects when the world exits first or
+ * Starts a world on a free loopback port, in the pack's named `scenario` when one is given
+ * (docs/runbooks/runtime.md, "Local world scenarios"). `ready` resolves with its ready line, parsed
+ * (origin, scene, scope, spaces, pack, seed, scenario, owner, player and mcp), and rejects when the world exits first or
  * prints something else. `stop()` sends SIGTERM, at any time, and resolves with the command's exit
  * code; `exited` resolves with it however the world ends. The world's progress and logs go to this
  * process's stderr.
  */
-export function startWorld({ seed, command = WORLD_COMMAND } = {}) {
+export function startWorld({ seed, scenario, command = WORLD_COMMAND } = {}) {
   const world = spawn(
     process.execPath,
-    [command, "--port", "0", ...(seed === undefined ? [] : ["--seed", seed])],
+    [
+      command,
+      "--port",
+      "0",
+      ...(seed === undefined ? [] : ["--seed", seed]),
+      ...(scenario === undefined ? [] : ["--scenario", scenario]),
+    ],
     { cwd: root, stdio: ["ignore", "pipe", "inherit"] },
   );
   const exited = once(world, "exit").then(([code, signal]) => code ?? `signal ${signal}`);
