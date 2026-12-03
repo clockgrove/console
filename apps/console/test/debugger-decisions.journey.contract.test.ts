@@ -1,7 +1,7 @@
 import { ApiRefusal } from "@clockgrove/client";
 import { decodeEntitySelection, type EntitySelection } from "@clockgrove/contracts";
 import { expect, it } from "vitest";
-import { recentDecisions } from "../src/world-debugger.js";
+import { recentDecisions } from "../src/tools/world-debugger.js";
 
 // The selection's history is one window of the space's journal filtered to this actor, so the
 // actor's decisions can all lie below the first window while the world keeps moving.

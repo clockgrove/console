@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { SceneSession } from "../scene-api.js";
+import type { ConsoleSession } from "../session.js";
 
 interface ApprovalPreview {
   readonly approval: {
@@ -29,7 +29,7 @@ export function EffectApprovals({
   sessionId,
   operator = false,
 }: {
-  readonly session: SceneSession;
+  readonly session: ConsoleSession;
   readonly sessionId?: string | undefined;
   readonly operator?: boolean;
 }) {

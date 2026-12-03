@@ -1,0 +1,125 @@
+:root {
+  color-scheme: dark;
+  --cg-bg: #14181e;
+  --cg-panel: #202630;
+  --cg-control: #303947;
+  --cg-border: #7e8b9e;
+  --cg-text: #edf1f5;
+  --cg-text-muted: #b7c1cf;
+  --cg-focus: #9bbce0;
+  --cg-error: #ff8f86;
+  --cg-space-1: 4px;
+  --cg-space-2: 8px;
+  --cg-space-3: 16px;
+  --cg-radius: 6px;
+}
+
+body {
+  margin: 0;
+  background: var(--cg-bg);
+  color: var(--cg-text);
+  font:
+    16px / 1.4 "Segoe UI",
+    "Helvetica Neue",
+    Helvetica,
+    Arial,
+    system-ui,
+    sans-serif;
+}
+
+a {
+  color: var(--cg-text);
+}
+
+input,
+select,
+button {
+  font: inherit;
+  color: var(--cg-text);
+  background: var(--cg-control);
+  border: 1px solid var(--cg-border);
+  border-radius: var(--cg-radius);
+  padding: var(--cg-space-1) var(--cg-space-2);
+  max-width: 100%;
+}
+
+button {
+  cursor: pointer;
+  margin: var(--cg-space-1) var(--cg-space-1) var(--cg-space-1) 0;
+}
+
+button:disabled,
+button[aria-disabled="true"] {
+  color: var(--cg-text-muted);
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 2px solid var(--cg-focus);
+  outline-offset: 2px;
+}
+
+[role="alert"] {
+  color: var(--cg-error);
+}
+
+pre,
+output {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cg-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cg-space-3);
+  padding: var(--cg-space-2) var(--cg-space-3);
+  background: var(--cg-panel);
+  border-bottom: 1px solid var(--cg-border);
+}
+
+.cg-header h1 {
+  font-size: 1.25rem;
+  margin: 0;
+}
+
+.cg-header nav {
+  display: flex;
+  align-items: center;
+  gap: var(--cg-space-2);
+}
+
+.cg-main,
+.cg-page {
+  max-width: 72rem;
+  margin-inline: auto;
+  padding: var(--cg-space-3);
+  overflow-wrap: anywhere;
+}
+
+.cg-main section,
+.cg-main aside,
+.cg-main details {
+  background: var(--cg-panel);
+  border-radius: var(--cg-radius);
+  padding: var(--cg-space-2) var(--cg-space-3);
+  margin-block: var(--cg-space-3);
+}
+
+.cg-main section section,
+.cg-main section aside,
+.cg-main details section {
+  border: 1px solid var(--cg-border);
+}
+
+.cg-mcp label {
+  display: block;
+  margin-block: var(--cg-space-2);
+}
+
+.cg-mcp article {
+  border-top: 1px solid currentColor;
+  margin-block: var(--cg-space-3);
+  padding-block: var(--cg-space-2);
+}

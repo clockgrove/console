@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
-import type { ActorGrants, SceneSession } from "../scene-api.js";
+import type { ActorGrants, ConsoleSession } from "../session.js";
 
-type ObjectId = Parameters<SceneSession["actorGrants"]>[0];
+type ObjectId = Parameters<ConsoleSession["actorGrants"]>[0];
 
 /** Shown only when the server returned grants, which it does only for an operator. */
 export function InternalGrants({
   session,
   actorId,
 }: {
-  readonly session: SceneSession;
+  readonly session: ConsoleSession;
   readonly actorId: ObjectId;
 }) {
   const [view, setView] = useState<ActorGrants>();

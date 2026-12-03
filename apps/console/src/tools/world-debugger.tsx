@@ -13,22 +13,9 @@ import type {
   UsagePage,
 } from "@clockgrove/contracts";
 import { useEffect, useState } from "react";
-import { playgroundHosted } from "./playground-pack.js";
-import type { DebuggerJournalPage, SceneSession } from "./scene-api.js";
-import { whyOpener } from "./why.js";
+import type { ConsoleSession, DebuggerJournalPage } from "../session.js";
 
 type Refused = { readonly refused: string };
-interface PackChecks {
-  readonly metadata: { readonly name: string; readonly version: string };
-  readonly checks: {
-    readonly status: string;
-    readonly results: readonly {
-      readonly name: string;
-      readonly scenario: string | null;
-      readonly status: string;
-    }[];
-  };
-}
 
 /**
  * At most 20 entity reads per Show decisions, each with one history window (100 journal positions,
@@ -66,11 +53,6 @@ const describe = (action: {
 const featureOf = (candidate: PublicRoutineCandidate, name: string) =>
   candidate.features.find((feature) => feature.name === name)?.value;
 
-/** Whether this page asked for the debugger: the playground host, or `?debugger` on any world. */
-function requested(): boolean {
-  return playgroundHosted || new URLSearchParams(location.search).has("debugger");
-}
-
 interface DebuggerLink {
   readonly section?: "journal" | "runs" | "actors";
   readonly event?: string;
@@ -103,22 +85,21 @@ interface JournalState {
 }
 
 /**
- * Owner-only, read-only evidence. Asked for only by the playground host or `?debugger`, so ordinary
- * play makes no owner read; it renders nothing unless the runtime-state read answers 200, nothing
- * for a 401 or 403, and a retry for any other refusal.
+ * Owner-only, read-only evidence. It renders nothing unless the runtime-state read answers 200,
+ * nothing for a 401 or 403, and a retry for any other refusal. `?debugger=journal|runs|actors`
+ * opens it on one section.
  */
 export function WorldDebugger({
   session,
   scene,
 }: {
-  readonly session: SceneSession;
+  readonly session: ConsoleSession;
   readonly scene: LivingScene;
 }) {
   const [access, setAccess] = useState<"allowed" | "denied" | { readonly unavailable: string }>();
   const [journal, setJournal] = useState<JournalState | Refused>();
   const [link] = useState(linkOf);
   useEffect(() => {
-    if (!requested()) return;
     let live = true;
     void session.debuggerAccess().then((answer) => {
       if (live) setAccess(answer);
@@ -167,7 +148,6 @@ export function WorldDebugger({
       <DebuggerTimeline session={session} journal={journal} />
       <DebuggerRuns session={session} link={link} />
       <DebuggerUsage session={session} />
-      <DebuggerChecks session={session} />
       <DebuggerActors session={session} scene={scene} link={link} />
     </details>
   );
@@ -190,7 +170,7 @@ function DebuggerJournal({
   load,
   link,
 }: {
-  readonly session: SceneSession;
+  readonly session: ConsoleSession;
   readonly journal: JournalState | Refused | undefined;
   readonly load: (older: boolean) => void;
   readonly link: DebuggerLink;
@@ -214,19 +194,6 @@ function DebuggerJournal({
     if (link.event !== undefined) read(link.event as EventId);
     // Once per mount: the link is read once and the debugger mounts only when access is allowed.
   }, []);
-  const openWhy = (eventId: EventId) =>
-    causes[eventId]?.startsWith("Caused by") && (
-      <button
-        type="button"
-        data-why-opener={`debugger:${eventId}`}
-        onClick={(click) => {
-          whyOpener.current = click.currentTarget;
-          session.explainEvent(eventId);
-        }}
-      >
-        {`Open Why for event ${eventId}`}
-      </button>
-    );
   return (
     <section aria-label="Debugger journal">
       <h3>Debugger journal</h3>
@@ -234,7 +201,6 @@ function DebuggerJournal({
         <section aria-label="Linked event">
           <p>{`Linked event ${link.event}`}</p>
           {causes[link.event] !== undefined && <p>{causes[link.event]}</p>}
-          {openWhy(link.event as EventId)}
         </section>
       )}
       <button type="button" onClick={() => load(false)}>
@@ -257,7 +223,6 @@ function DebuggerJournal({
                       {`Cause of event ${event.eventId}`}
                     </button>
                     {causes[event.eventId] !== undefined && <p>{causes[event.eventId]}</p>}
-                    {openWhy(event.eventId)}
                   </>
                 )}
               </li>
@@ -282,7 +247,7 @@ function DebuggerTimeline({
   session,
   journal,
 }: {
-  readonly session: SceneSession;
+  readonly session: ConsoleSession;
   readonly journal: JournalState | Refused | undefined;
 }) {
   const events =
@@ -343,19 +308,6 @@ function DebuggerTimeline({
           </ul>
         </section>
       )}
-      <p>The Timeline panel beside the scene steps through the recent material events.</p>
-      <button
-        type="button"
-        onClick={() => {
-          const target =
-            document.getElementById("rw-timeline-earlier") ??
-            document.getElementById("rw-timeline");
-          target?.setAttribute("tabindex", "-1");
-          target?.focus();
-        }}
-      >
-        Go to Timeline
-      </button>
     </section>
   );
 }
@@ -364,7 +316,7 @@ function DebuggerRuns({
   session,
   link,
 }: {
-  readonly session: SceneSession;
+  readonly session: ConsoleSession;
   readonly link: DebuggerLink;
 }) {
   const [runs, setRuns] = useState<readonly RunSummary[] | Refused>();
@@ -478,7 +430,7 @@ function usageLine(event: UsageEvent): string {
  * The space's usage feed (issue 329) as the developer's code receives it: model and tool calls,
  * deliveries and offer events, a refusal's outcome and an unknown quantity shown as unknown.
  */
-function DebuggerUsage({ session }: { readonly session: SceneSession }) {
+function DebuggerUsage({ session }: { readonly session: ConsoleSession }) {
   const [events, setEvents] = useState<readonly UsageEvent[]>();
   const [next, setNext] = useState<string | null>(null);
   const [refused, setRefused] = useState<string>();
@@ -511,48 +463,6 @@ function DebuggerUsage({ session }: { readonly session: SceneSession }) {
         <button type="button" onClick={() => load(next)}>
           More usage
         </button>
-      )}
-    </section>
-  );
-}
-
-function DebuggerChecks({ session }: { readonly session: SceneSession }) {
-  const [pack, setPack] = useState<PackChecks | "unavailable">();
-  return (
-    <section aria-label="Debugger checks">
-      <h3>Debugger checks</h3>
-      {playgroundHosted ? (
-        <>
-          <button
-            type="button"
-            onClick={() =>
-              void session
-                .playgroundRequest<PackChecks>("pack")
-                .then(setPack, () => setPack("unavailable"))
-            }
-          >
-            Load checks
-          </button>
-          {pack === "unavailable" && <p>Checks unavailable.</p>}
-          {typeof pack === "object" && (
-            <>
-              <p>Checks: {pack.checks.status}</p>
-              <ul>
-                {pack.checks.results.map((result) => (
-                  <li key={`${result.name}/${result.scenario ?? ""}`}>
-                    {result.name}
-                    {result.scenario !== null && ` (${result.scenario})`}: {result.status}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </>
-      ) : (
-        <p>
-          Pack checks run with the pack CLI: clockgrove pack build and clockgrove pack test
-          (packages/simulator/docs/cli.md). This host serves no pack checks.
-        </p>
       )}
     </section>
   );
@@ -641,7 +551,7 @@ function DebuggerActors({
   scene,
   link,
 }: {
-  readonly session: SceneSession;
+  readonly session: ConsoleSession;
   readonly scene: LivingScene;
   readonly link: DebuggerLink;
 }) {

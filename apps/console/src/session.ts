@@ -1,0 +1,306 @@
+import { type Refused, type WorldAccess, WorldClient } from "@clockgrove/client";
+import {
+  type BrowserScope,
+  decodeRunWalk,
+  type EntitySelection,
+  type EntitySelectionRequest,
+  type EventId,
+  type ObjectId,
+  type RecordedWhy,
+  type RecordedWhyRequest,
+  type RunSummary,
+  type UsagePage,
+  type WorldDirectory,
+} from "@clockgrove/contracts";
+
+export interface InternalGrant {
+  readonly capability: string;
+  readonly effect: string;
+  readonly callsPerTurn: number;
+  readonly commandTypes?: readonly string[];
+  readonly revoked: boolean;
+}
+export interface ActorGrants {
+  readonly grants: readonly InternalGrant[];
+  readonly policy: {
+    readonly allowModel: boolean;
+    readonly modelBudget: number;
+    readonly revokedCapabilities: readonly string[];
+  };
+  readonly modelCallsReserved: number;
+  /** False when another member owns the actor's policy: no budget shown, no revoke offered. */
+  readonly policyOwned: boolean;
+}
+
+function decodeActorGrants(body: unknown): ActorGrants | undefined {
+  const value = body as Record<string, unknown> | undefined;
+  const list = value?.grants;
+  const policy = value?.policy as Record<string, unknown> | undefined;
+  if (!Array.isArray(list) || !policy) return undefined;
+  const revoked = Array.isArray(policy.revokedCapabilities)
+    ? policy.revokedCapabilities.filter((item): item is string => typeof item === "string")
+    : [];
+  return {
+    grants: list.flatMap((item: Record<string, unknown>) =>
+      typeof item?.capability === "string" &&
+      typeof item.effect === "string" &&
+      typeof item.callsPerTurn === "number"
+        ? [
+            {
+              capability: item.capability,
+              effect: item.effect,
+              callsPerTurn: item.callsPerTurn,
+              ...(Array.isArray(item.commandTypes)
+                ? {
+                    commandTypes: item.commandTypes.filter(
+                      (type): type is string => typeof type === "string",
+                    ),
+                  }
+                : {}),
+              revoked: item.revoked === true,
+            },
+          ]
+        : [],
+    ),
+    policy: {
+      allowModel: policy.allowModel === true,
+      modelBudget: typeof policy.modelBudget === "number" ? policy.modelBudget : 0,
+      revokedCapabilities: revoked,
+    },
+    modelCallsReserved:
+      typeof value?.modelCallsReserved === "number" ? value.modelCallsReserved : 0,
+    policyOwned: value?.policyOwned === true,
+  };
+}
+
+/** The runtime's journal window (`/v1/runtime/journal`), as the world debugger reads it. */
+export interface DebuggerJournalPage {
+  readonly journalHead: string;
+  readonly events: readonly {
+    readonly eventId: EventId;
+    readonly type: string;
+    readonly partitionSequence: string;
+    readonly simulationTime: string;
+    readonly recordedAt: string;
+    readonly privacyClass: string;
+    readonly commandId: string;
+    readonly causationId: string | null;
+    readonly effectiveActorId: string;
+    readonly causalRootActionId: string;
+    readonly ruleFiringId: string | null;
+    readonly decisionTraceId: string | null;
+  }[];
+  readonly beforeSequence: string | null;
+  readonly replay?:
+    | {
+        readonly status: "replayed";
+        readonly to: string;
+        readonly start: string;
+        readonly eventsApplied: number;
+        readonly stateHash: string;
+        readonly revision: string;
+        readonly simulationTime: string;
+        readonly rainIntensity: number;
+        readonly matchesLive?: boolean;
+        readonly entities: readonly {
+          readonly objectId: string;
+          readonly locationId: string | null;
+          readonly selectedAction: string | null;
+        }[];
+      }
+    | { readonly status: "unavailable"; readonly to: string; readonly reason: string };
+}
+
+/** Reads the world directory with a credential; the runtime alone verifies it. */
+export function readDirectory(origin: string, credential: string): Promise<WorldDirectory> {
+  return new WorldClient(origin).readDirectory(credential, new AbortController().signal);
+}
+
+/**
+ * One owner's authorized access to one world space: every read and decision goes through the
+ * runtime's HTTP protocol with the signed-in credential, which the server authorizes anew on each
+ * request. A new credential or scope is a new session.
+ */
+export class ConsoleSession {
+  private readonly world: WorldClient;
+  constructor(
+    private readonly origin: string,
+    private readonly credential: string,
+    readonly scope: BrowserScope,
+    /** Called when the runtime refuses the credential itself (401). */
+    private readonly unauthorized: () => void = () => undefined,
+  ) {
+    this.world = new WorldClient(origin);
+  }
+  private access(): WorldAccess {
+    return { credential: this.credential, scope: this.scope, unauthorized: this.unauthorized };
+  }
+  private post(path: string, body: object): Promise<Response> {
+    return fetch(new URL(path, this.origin), {
+      method: "POST",
+      cache: "no-store",
+      headers: { authorization: `Bearer ${this.credential}`, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  }
+  /** An MCP installation operation for this space; the server checks the installation grant. */
+  async mcpRequest<T>(operation: string, payload: object = {}): Promise<T> {
+    const response = await this.post(`/v1/runtime/mcp/${operation}`, {
+      ...this.scope,
+      ...payload,
+      commandId: crypto.randomUUID(),
+      issuedAt: new Date().toISOString(),
+    });
+    const result: unknown = await response.json();
+    if (!response.ok) {
+      const code =
+        typeof result === "object" && result !== null && "error" in result
+          ? result.error
+          : undefined;
+      throw new Error(
+        typeof code === "string" && /^[a-z_]+$/.test(code) ? code : "MCP request refused",
+      );
+    }
+    return result as T;
+  }
+  /** An effect approval read or decision for this space, authorized anew on every request. */
+  async effectRequest<T>(operation: string, payload: object = {}): Promise<T> {
+    const response = await this.post(`/v1/runtime/effects/${operation}`, {
+      ...this.scope,
+      ...payload,
+      commandId: crypto.randomUUID(),
+    });
+    if (!response.ok) throw new Error("Effect controls unavailable");
+    return response.json() as Promise<T>;
+  }
+  /**
+   * Whether the runtime-state read, the owner's evidence route, admits this session: `allowed` on 200,
+   * `denied` on 401 or 403, otherwise the refusal (rate limit, unavailable runtime) to retry.
+   */
+  async debuggerAccess(): Promise<"allowed" | "denied" | { readonly unavailable: string }> {
+    const answer = await this.ownerRead("/v1/runtime/runtime-state", {});
+    if (answer.status === 200) return "allowed";
+    if (answer.status === 401 || answer.status === 403) return "denied";
+    return { unavailable: answer.refused };
+  }
+  /** One window of the space's journal, newest first, and optionally a replay to one position. */
+  async readJournal(
+    options: { readonly beforeSequence?: string; readonly replayTo?: string } = {},
+  ): Promise<DebuggerJournalPage | Refused> {
+    const answer = await this.ownerRead("/v1/runtime/journal", options);
+    const page = answer.body as DebuggerJournalPage | undefined;
+    if (answer.status !== 200 || !Array.isArray(page?.events)) return { refused: answer.refused };
+    return page;
+  }
+  /** An owner inspection read (`schemaVersion` 1 and the scope) under the signed-in credential. */
+  private async ownerRead(
+    endpoint: "/v1/runtime/runtime-state" | "/v1/runtime/journal",
+    body: object,
+  ): Promise<{ status: number; body: unknown; refused: string }> {
+    try {
+      const response = await this.post(endpoint, { schemaVersion: 1, ...this.scope, ...body });
+      const json: unknown = await response.json().catch(() => undefined);
+      const error = (json as { error?: unknown } | undefined)?.error;
+      return {
+        status: response.status,
+        body: json,
+        refused: typeof error === "string" ? error : `status ${response.status}`,
+      };
+    } catch {
+      return { status: 0, body: undefined, refused: "runtime unavailable" };
+    }
+  }
+  /** The Recorded Why of one event. */
+  readEventWhy(eventId: EventId): Promise<RecordedWhy> {
+    const request: RecordedWhyRequest = { version: 1, ...this.scope, eventId };
+    return this.world.readWhy(this.credential, request, new AbortController().signal);
+  }
+  /** An entity's selection; `cursor` pages its history back. */
+  readEntity(
+    objectId: ObjectId,
+    cursor?: EntitySelectionRequest["cursor"],
+  ): Promise<EntitySelection> {
+    return this.world.readEntity(
+      this.credential,
+      { ...this.scope, objectId, ...(cursor ? { cursor } : {}) },
+      new AbortController().signal,
+    );
+  }
+  /** Whether this credential may read a conversation's run evidence; the server's role check decides. */
+  async runAccess(sessionId: string): Promise<boolean> {
+    const answer = await this.world.interact(this.access(), "/v1/runtime/runs/search", {
+      sessionId,
+      limit: 1,
+    });
+    return answer.status === 200;
+  }
+  /** The space's recent runs, newest first; the server's role check decides access. */
+  async searchRuns(limit: number): Promise<readonly RunSummary[] | Refused> {
+    const answer = await this.world.interact(this.access(), "/v1/runtime/runs/search", { limit });
+    const runs = (answer.body as { runs?: unknown } | undefined)?.runs;
+    if (answer.status !== 200 || !Array.isArray(runs)) return { refused: answer.refused };
+    return runs.filter(
+      (run): run is RunSummary =>
+        typeof run?.runId === "string" &&
+        typeof run.status === "string" &&
+        typeof run.model === "string",
+    );
+  }
+  inspectRun(runId: string) {
+    return this.world.call(this.access(), "/v1/runtime/runs/inspect", { runId }, decodeRunWalk);
+  }
+  /** The run evidence of one conversation turn, named by its input message. */
+  inspectConversationRun(sessionId: string, messageId: string) {
+    return this.world.call(
+      this.access(),
+      "/v1/runtime/runs/inspect",
+      { sessionId, messageId },
+      decodeRunWalk,
+    );
+  }
+  /** One page of the space's usage feed, oldest first after `after`. */
+  readUsage(after?: string): Promise<UsagePage | Refused> {
+    return this.world.readUsage(this.access(), after);
+  }
+  /** Undefined when the server withheld grants: the person is not an operator. */
+  async actorGrants(actorId: ObjectId): Promise<ActorGrants | undefined | Refused> {
+    const answer = await this.world.interact(
+      this.access(),
+      "/v1/runtime/activations/inspect",
+      { actorId },
+      true,
+    );
+    if (answer.status !== 200)
+      return answer.status === 403 ? undefined : { refused: answer.refused };
+    return decodeActorGrants(answer.body);
+  }
+  async revokeCapability(actorId: ObjectId, capability: string): Promise<ActorGrants | Refused> {
+    const current = await this.actorGrants(actorId);
+    if (!current) return { refused: "not permitted" };
+    if ("refused" in current) return current;
+    if (!current.policyOwned) return { refused: "activation_not_found" };
+    const { allowModel, modelBudget, revokedCapabilities } = current.policy;
+    const answer = await this.world.interact(
+      this.access(),
+      "/v1/runtime/activations/configure",
+      {
+        actorId,
+        policy: {
+          allowModel,
+          modelBudget,
+          revokedCapabilities: [...new Set([...revokedCapabilities, capability])],
+        },
+      },
+      true,
+    );
+    if (answer.status !== 200) return { refused: answer.refused };
+    // Configure answers the policy; the grants and their revocations come from inspect.
+    return (await this.actorGrants(actorId)) ?? { refused: "not permitted" };
+  }
+  listConversations(actorId: ObjectId) {
+    return this.world.listConversations(this.access(), actorId);
+  }
+  readConversation(sessionId: string, afterSequence?: number) {
+    return this.world.readConversation(this.access(), sessionId, afterSequence);
+  }
+}
