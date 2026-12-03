@@ -1,0 +1,30 @@
+{
+  "name": "@clockgrove/console-root",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": "24.21.0"
+  },
+  "packageManager": "pnpm@12.9.1",
+  "scripts": {
+    "check": "biome check . && node tools/boundaries.mjs && pnpm -r run check",
+    "test": "pnpm -r run test",
+    "build": "pnpm -r run build",
+    "dev": "pnpm --filter @clockgrove/console dev",
+    "test:browser": "vitest run --config tests/vitest.browser.config.ts"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "@clockgrove/client": "link:.clockgrove/packages/client",
+    "@clockgrove/contracts": "link:.clockgrove/packages/contracts",
+    "@types/node": "26.6.11",
+    "@typescript/native": "npm:typescript@7.0.2",
+    "axe-core": "4.14.1",
+    "playwright": "1.65.2",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
+  }
+}
