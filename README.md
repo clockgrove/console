@@ -46,10 +46,10 @@ pnpm dev
 
 `pnpm dev` (`scripts/dev.mjs`) runs the engine's world command (`.clockgrove/scripts/dev-world.mjs`: the fixture world in a disposable database; the engine's `docs/runbooks/development.md`, "Local world") and serves the console in front of it. It prints the address to open and the world's owner and player credentials for the sign-in field; they are new every run. Ctrl-C stops the console and the world, which removes its database, and exits 0.
 
-Against a world you started some other way, name its origin:
+Against a world you started some other way, name its origin, and `pnpm dev` starts no world of its own:
 
 ```sh
-CLOCKGROVE_WORLD_ORIGIN=http://127.0.0.1:<port> pnpm --filter @clockgrove/console dev
+CLOCKGROVE_WORLD_ORIGIN=http://127.0.0.1:<port> pnpm dev
 ```
 
 ## Browser journeys

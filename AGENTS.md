@@ -30,4 +30,4 @@ This repository is the owner console for Clockgrove worlds: a public, MIT-licens
 - `pnpm build`: the static app in `apps/console/dist`.
 - `CI=true pnpm test:browser`: the browser journeys (`tests/e2e/`); README, "Browser journeys", says what they need.
 - `pnpm dev`: a local world from the pinned engine (needs `bash scripts/clockgrove.sh toolchain postgresql pgvector`) and the console against it; it prints the address and credentials, and Ctrl-C stops both.
-- `CLOCKGROVE_WORLD_ORIGIN=<runtime origin> pnpm --filter @clockgrove/console dev`: the console against a world started elsewhere.
+- `CLOCKGROVE_WORLD_ORIGIN=<runtime origin> pnpm dev`: the console alone, against a world started elsewhere.
