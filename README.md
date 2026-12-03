@@ -37,13 +37,19 @@ pnpm install --frozen-lockfile --ignore-scripts
 bash scripts/clockgrove.sh toolchain postgresql pgvector
 ```
 
-Start a local world from that engine (`pnpm --dir .clockgrove dev:world`), and in a second terminal point the console at the address it prints:
+Then start a local world and the console in front of it:
+
+```bash
+pnpm dev
+```
+
+`pnpm dev` runs the engine's world command (the engine's fixture world, in a disposable database) and serves the console against it. It prints the address to open and the world's owner and player credentials for the sign-in field; they are new every run. Sign in with the owner's. Ctrl-C stops the console and the world and removes its database. Everything runs on your machine, with no account, API key or cloud resource.
+
+To use a world you started some other way, name its origin and `pnpm dev` starts no world of its own:
 
 ```bash
 CLOCKGROVE_WORLD_ORIGIN=http://127.0.0.1:<port> pnpm dev
 ```
-
-Sign in with the world's owner credential. The local world is disposable, runs entirely on your machine and needs no account, API key or cloud resource.
 
 ## Status
 
@@ -63,13 +69,15 @@ pnpm build   # apps/console/dist
 | [`apps/console/src/session.ts`](apps/console/src/session.ts) | The console's one door to the world |
 | [`apps/console/src/tools`](apps/console/src/tools) | The owner tools |
 | [`tests/e2e`](tests/e2e) | Browser journeys |
+| [`scripts/dev.mjs`](scripts/dev.mjs) | `pnpm dev` |
+| [`tools/local-world.mjs`](tools/local-world.mjs) | Runs the engine's world command and reads its ready line |
 | [`tools/boundaries.mjs`](tools/boundaries.mjs) | The import rule `pnpm check` enforces |
 
 The console builds against one engine commit, named in [`CLOCKGROVE_COMMIT`](CLOCKGROVE_COMMIT). To move it, change the SHA, run `bash scripts/clockgrove.sh fetch` again and fix what the engine changed, in one pull request. [AGENTS.md](AGENTS.md) has the rules for human and agent contributors alike.
 
 ### Browser journeys
 
-`tests/e2e` drives the console in headless Chromium against a local world: approvals, the run drawer and internal grants, and MCP access. They need PostgreSQL with pgvector and the engine's pinned Chromium:
+`tests/e2e` drives the console in headless Chromium against a local world: the run drawer, the world debugger and internal grants. Each journey starts its world with the engine's world command, signs in with the credentials it prints, reaches the world only through the protocol and stops it cleanly. They need PostgreSQL with pgvector and the engine's pinned Chromium:
 
 ```bash
 bash scripts/clockgrove.sh toolchain postgresql pgvector browser-deps
@@ -77,7 +85,7 @@ pnpm exec playwright install chromium
 CI=true pnpm test:browser
 ```
 
-Pull requests run `pnpm check`, `pnpm test` and `pnpm build`. The journeys run nightly and on demand in [`browser.yml`](.github/workflows/browser.yml).
+Pull requests run `pnpm check`, `pnpm test` and `pnpm build`. The journeys run nightly, on demand and on a pull request labelled `browser`, in [`browser.yml`](.github/workflows/browser.yml).
 
 ## Help, security and licence
 

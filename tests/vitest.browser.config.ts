@@ -6,7 +6,6 @@ if (process.env.CI !== "true")
   );
 
 export default defineConfig({
-  // The engine's harness runs each journey's world in a child Vitest from the engine checkout.
   root: `${import.meta.dirname}/..`,
   test: {
     testTimeout: 60_000,
