@@ -6,7 +6,7 @@ The console is licensed under the [MIT License](LICENSE). Contributions are acce
 
 ## Before you start
 
-- Set up a checkout with the [quick start](README.md#quick-start).
+- Set up a checkout with the [Try it](README.md#try-it) steps.
 - Read [AGENTS.md](AGENTS.md) for the repository rules. They apply to human and agent contributors alike.
 - A change the engine must make first (a protocol route, a contract, a world the tests can start) is an issue on [clockgrove/clockgrove](https://github.com/clockgrove/clockgrove/issues). The console then moves `CLOCKGROVE_COMMIT` to the commit that has it.
 
