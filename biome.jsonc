@@ -1,0 +1,37 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
+  "files": {
+    "includes": [
+      "package.json",
+      "tsconfig.base.json",
+      "biome.jsonc",
+      "apps/**/*.{ts,tsx,mjs,json,css}",
+      "tests/**/*.{ts,tsx,mjs,json}",
+      "tools/**/*.{ts,mjs,json}",
+      "!!**/node_modules",
+      "!!**/dist",
+      "!!.clockgrove"
+    ]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "lineWidth": 100
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "style": {
+        // verbatimModuleSyntax makes tsc require `import type` for types; converting a class import would drop a runtime import.
+        "useImportType": "off"
+      }
+    }
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "double",
+      "semicolons": "always"
+    }
+  }
+}
