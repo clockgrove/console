@@ -12,7 +12,7 @@
     "check": "biome check . && node tools/boundaries.mjs && pnpm -r run check",
     "test": "pnpm -r run test",
     "build": "pnpm -r run build",
-    "dev": "pnpm --filter @clockgrove/console dev",
+    "dev": "node scripts/dev.mjs",
     "test:browser": "vitest run --config tests/vitest.browser.config.ts"
   },
   "devDependencies": {

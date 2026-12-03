@@ -8,6 +8,7 @@
       "apps/**/*.{ts,tsx,mjs,json,css}",
       "tests/**/*.{ts,tsx,mjs,json}",
       "tools/**/*.{ts,mjs,json}",
+      "scripts/**/*.mjs",
       "!!**/node_modules",
       "!!**/dist",
       "!!.clockgrove"
