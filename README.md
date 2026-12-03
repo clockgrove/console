@@ -37,15 +37,24 @@ pnpm test                          # unit and contract tests
 pnpm build                         # apps/console/dist
 ```
 
-To use the console against a running world, start one with the engine (today `pnpm dev:world` in `.clockgrove/`; [clockgrove/clockgrove#666](https://github.com/clockgrove/clockgrove/issues/666) replaces it with one supported command that prints the world's endpoint and credentials), then:
+To run the console against a local world from the pinned engine, install the engine's PostgreSQL 18.6 and pgvector 0.8.7 once, then start both with one command:
 
 ```sh
-CLOCKGROVE_WORLD_ORIGIN=http://127.0.0.1:<port> pnpm dev
+bash scripts/clockgrove.sh toolchain postgresql pgvector
+pnpm dev
+```
+
+`pnpm dev` (`scripts/dev.mjs`) runs the engine's world command (`.clockgrove/scripts/dev-world.mjs`: the fixture world in a disposable database; the engine's `docs/runbooks/development.md`, "Local world") and serves the console in front of it. It prints the address to open and the world's owner and player credentials for the sign-in field; they are new every run. Ctrl-C stops the console and the world, which removes its database, and exits 0.
+
+Against a world you started some other way, name its origin:
+
+```sh
+CLOCKGROVE_WORLD_ORIGIN=http://127.0.0.1:<port> pnpm --filter @clockgrove/console dev
 ```
 
 ## Browser journeys
 
-`tests/e2e/` drives the console in a headless Chromium against a world booted from the pinned engine: approvals, the run drawer and internal grants, and MCP access. They need PostgreSQL 18 with pgvector and the engine's pinned Chromium:
+`tests/e2e/` drives the console in a headless Chromium against a local world: the run drawer, the world debugger and internal grants. Each journey starts its world with the pinned engine's world command (`node .clockgrove/scripts/dev-world.mjs --port 0 --seed console-journeys`), signs in with the credentials its ready line prints, reaches the world only through the protocol, and stops it with SIGTERM, expecting exit 0. They need PostgreSQL 18.6 with pgvector 0.8.7 and the engine's pinned Chromium:
 
 ```sh
 bash scripts/clockgrove.sh toolchain postgresql pgvector browser-deps
@@ -55,14 +64,16 @@ CI=true pnpm test:browser
 
 The console's Playwright version matches the pinned engine's, whose toolchain script installs the browser's system packages.
 
-They run nightly and on dispatch in [`browser.yml`](.github/workflows/browser.yml), not on pull requests. Until clockgrove/clockgrove#666 lands they boot the world through the engine's test harness; each such import is marked `TEMPORARY until clockgrove/clockgrove#666`.
+They run nightly, on dispatch and on a pull request labelled `browser` in [`browser.yml`](.github/workflows/browser.yml).
 
 ## Layout
 
 - `apps/console/src/app.tsx`: the shell (sign-in, world selector, scene feed) and `session.ts`, the console's one door to the runtime.
 - `apps/console/src/tools/`: the owner tools.
 - `apps/console/test/`: unit and contract tests.
-- `tests/e2e/`: the browser journeys and `world.mjs`, which boots their world.
+- `tests/e2e/`: the browser journeys and `world.mjs`, which starts their world and the console.
+- `scripts/dev.mjs`: `pnpm dev`.
+- `tools/local-world.mjs`: runs the engine's world command and reads its ready line (`pnpm dev` and the journeys).
 - `tools/boundaries.mjs`: the dependency rule `pnpm check` enforces.
 
 ## Licence
