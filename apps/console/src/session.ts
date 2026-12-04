@@ -186,15 +186,18 @@ export class ConsoleSession {
     }
     return result as T;
   }
-  /** An effect approval read or decision for this space, authorized anew on every request. */
-  async effectRequest<T>(operation: string, payload: object = {}): Promise<T> {
+  /**
+   * An effect approval read or decision for this space, authorized anew on every request. The
+   * answer is undecoded: each caller decodes it with its route's `@clockgrove/contracts` decoder.
+   */
+  async effectRequest(operation: string, payload: object = {}): Promise<unknown> {
     const response = await this.post(`/v1/runtime/effects/${operation}`, {
       ...this.scope,
       ...payload,
       commandId: crypto.randomUUID(),
     });
     if (!response.ok) throw new Error("Effect controls unavailable");
-    return response.json() as Promise<T>;
+    return response.json();
   }
   /**
    * Whether the runtime-state read, the owner's evidence route, admits this session: `allowed` on 200,

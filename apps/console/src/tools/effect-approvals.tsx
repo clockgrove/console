@@ -1,28 +1,22 @@
-import type { EffectApproval, EffectApprovalState } from "@clockgrove/contracts";
+import {
+  decodeEffectApproval,
+  decodeEffectApprovalPreview,
+  decodeEffectApprovalsAnswer,
+  decodeUncertainEffectsAnswer,
+  type EffectApprovalPreview,
+  type EffectApprovalState,
+  type UncertainEffect,
+} from "@clockgrove/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ConsoleSession } from "../session.js";
 
-interface ApprovalPreview {
-  readonly approval: {
-    readonly approvalId: string;
-    readonly worldId: string;
-    readonly timelineId: string;
-    readonly spaceId: string;
-    readonly effectId: string;
-    readonly state: string;
-    readonly expiresAt: string;
-    readonly decidedBy: string | null;
-  };
-  readonly capability?: string;
-  readonly arguments: unknown;
-}
-interface UncertainWrite {
-  readonly effectId: string;
-  readonly callId: string;
-  readonly attemptId: string;
-  readonly outcomeCode: string;
-  readonly retryAllowed: boolean;
-}
+/** The state `decide` answers with: the decided approval itself. */
+export const decidedState = (answer: unknown): EffectApprovalState =>
+  decodeEffectApproval(answer).state;
+/** The state the `approval` route reads: its answer is a preview holding the approval. */
+export const readState = (answer: unknown): EffectApprovalState =>
+  decodeEffectApprovalPreview(answer).approval.state;
+
 /** An approval decided through this view, kept once it leaves the pending list. */
 interface DecidedApproval {
   readonly approvalId: string;
@@ -52,8 +46,8 @@ export function EffectApprovals({
   readonly sessionId?: string | undefined;
   readonly operator?: boolean;
 }) {
-  const [approvals, setApprovals] = useState<ApprovalPreview[]>([]);
-  const [uncertain, setUncertain] = useState<UncertainWrite[]>([]);
+  const [approvals, setApprovals] = useState<readonly EffectApprovalPreview[]>([]);
+  const [uncertain, setUncertain] = useState<readonly UncertainEffect[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [decided, setDecided] = useState<DecidedApproval[]>([]);
@@ -63,15 +57,13 @@ export function EffectApprovals({
     setDecided(next);
   };
   const refresh = useCallback(async () => {
-    const result = await session.effectRequest<{ approvals: ApprovalPreview[] }>(
-      "approvals",
-      sessionId ? { sessionId } : {},
+    const result = decodeEffectApprovalsAnswer(
+      await session.effectRequest("approvals", sessionId ? { sessionId } : {}),
     );
     setApprovals(result.approvals);
     if (operator || sessionId) {
-      const unresolved = await session.effectRequest<{ uncertain: UncertainWrite[] }>(
-        "uncertain",
-        sessionId ? { sessionId } : {},
+      const unresolved = decodeUncertainEffectsAnswer(
+        await session.effectRequest("uncertain", sessionId ? { sessionId } : {}),
       );
       setUncertain(unresolved.uncertain);
     }
@@ -81,11 +73,9 @@ export function EffectApprovals({
           ? entry
           : {
               ...entry,
-              state: (
-                await session.effectRequest<EffectApproval>("approval", {
-                  approvalId: entry.approvalId,
-                })
-              ).state,
+              state: readState(
+                await session.effectRequest("approval", { approvalId: entry.approvalId }),
+              ),
             },
       ),
     );
@@ -112,11 +102,11 @@ export function EffectApprovals({
       clearTimeout(timer);
     };
   }, [refresh]);
-  const act = async (action: string, payload: object, done?: (answer: EffectApproval) => void) => {
+  const act = async (action: string, payload: object, done?: (answer: unknown) => void) => {
     setBusy(true);
     setError("");
     try {
-      const answer = await session.effectRequest<EffectApproval>(action, payload);
+      const answer = await session.effectRequest(action, payload);
       done?.(answer);
       await refresh();
     } catch {
@@ -126,17 +116,17 @@ export function EffectApprovals({
     }
   };
   const decide = (
-    { approval, capability, arguments: args }: ApprovalPreview,
+    { approval, capability, arguments: args }: EffectApprovalPreview,
     decision: "approved" | "denied",
   ) =>
-    void act("decide", { approvalId: approval.approvalId, decision }, ({ state }) =>
+    void act("decide", { approvalId: approval.approvalId, decision }, (answer) =>
       remember([
         ...decidedRef.current.filter(({ approvalId }) => approvalId !== approval.approvalId),
         {
           approvalId: approval.approvalId,
           capability: capability ?? approval.effectId,
           arguments: args,
-          state,
+          state: decidedState(answer),
         },
       ]),
     );
@@ -201,14 +191,26 @@ export function EffectApprovals({
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => void act("resolve", { ...write, disposition: "done" })}
+                onClick={() =>
+                  void act("resolve", {
+                    effectId: write.effectId,
+                    attemptId: write.attemptId,
+                    disposition: "done",
+                  })
+                }
               >
                 Mark done after checking provider
               </button>
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => void act("resolve", { ...write, disposition: "failed" })}
+                onClick={() =>
+                  void act("resolve", {
+                    effectId: write.effectId,
+                    attemptId: write.attemptId,
+                    disposition: "failed",
+                  })
+                }
               >
                 Mark failed after checking provider
               </button>
