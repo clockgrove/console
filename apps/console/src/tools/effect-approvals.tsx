@@ -6,7 +6,7 @@ import {
   type EffectApprovalPreview,
   type EffectApprovalState,
   type UncertainEffect,
-} from "@clockgrove/contracts";
+} from "@clockgrove/client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ConsoleSession } from "../session.js";
 

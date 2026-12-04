@@ -32,10 +32,12 @@ You need Linux, [Node.js 24.21.0](https://nodejs.org/) with Corepack, and, to ru
 git clone https://github.com/clockgrove/console.git
 cd console
 corepack enable
-bash scripts/clockgrove.sh fetch                     # the engine, at the commit the console is built against
-pnpm install --frozen-lockfile --ignore-scripts
+pnpm install --frozen-lockfile --ignore-scripts      # the console and the engine's SDK, @clockgrove/client, from npm
+bash scripts/clockgrove.sh fetch                     # the engine, at the commit whose local world pnpm dev runs
 bash scripts/clockgrove.sh toolchain postgresql pgvector
 ```
+
+The install alone is enough for `pnpm check`, `pnpm test` and `pnpm build`. The engine checkout the fetch makes (`.clockgrove/`) is needed only to start a local world: by `pnpm dev` and the browser journeys.
 
 Then start a local world and the console in front of it:
 
@@ -75,13 +77,14 @@ pnpm build   # apps/console/dist
 | [`tools/local-world.mjs`](tools/local-world.mjs) | Runs the engine's world command and reads its ready line |
 | [`tools/boundaries.mjs`](tools/boundaries.mjs) | The import rule `pnpm check` enforces |
 
-The console builds against one engine commit, named in [`CLOCKGROVE_COMMIT`](CLOCKGROVE_COMMIT). To move it, change the SHA, run `bash scripts/clockgrove.sh fetch` again and fix what the engine changed, in one pull request. [AGENTS.md](AGENTS.md) has the rules for human and agent contributors alike.
+The console builds against the engine's published SDK, `@clockgrove/client` at one exact version pinned in two manifests: [`apps/console/package.json`](apps/console/package.json) for the app and the root [`package.json`](package.json) for the browser journeys. It runs its local world from one engine commit, named in [`CLOCKGROVE_COMMIT`](CLOCKGROVE_COMMIT). To move the SDK, change its version in both manifests and `pnpm install`; to move the world, change the SHA and run `bash scripts/clockgrove.sh fetch` again; fix what the engine changed in the same pull request. [AGENTS.md](AGENTS.md) has the rules for human and agent contributors alike.
 
 ### Browser journeys
 
-`tests/e2e` drives the console in headless Chromium against a local world: the run drawer and the world debugger (`--scenario runs`), internal grants (`--scenario grants`), approving one outside call and denying another (`--scenario approvals`) and the Capabilities screen against the world's fixture MCP servers. Each journey serves the console on its own origin, starts its world with the engine's world command naming that origin (`--client-origin`), in the named scenario where it needs one, signs in with the tokens it prints, reaches the world only through the protocol and stops it cleanly. They need PostgreSQL with pgvector and the engine's pinned Chromium:
+`tests/e2e` drives the console in headless Chromium against a local world: the run drawer and the world debugger (`--scenario runs`), internal grants (`--scenario grants`), approving one outside call and denying another (`--scenario approvals`) and the Capabilities screen against the world's fixture MCP servers. Each journey serves the console on its own origin, starts its world with the engine's world command naming that origin (`--client-origin`), in the named scenario where it needs one, signs in with the tokens it prints, reaches the world only through the protocol and stops it cleanly. They need the engine checkout, PostgreSQL with pgvector and the engine's pinned Chromium:
 
 ```bash
+bash scripts/clockgrove.sh fetch
 bash scripts/clockgrove.sh toolchain postgresql pgvector browser-deps
 pnpm exec playwright install chromium
 CI=true pnpm test:browser
