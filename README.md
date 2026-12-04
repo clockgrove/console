@@ -77,7 +77,7 @@ pnpm build   # apps/console/dist
 | [`tools/local-world.mjs`](tools/local-world.mjs) | Runs the engine's world command and reads its ready line |
 | [`tools/boundaries.mjs`](tools/boundaries.mjs) | The import rule `pnpm check` enforces |
 
-The console builds against the engine's published SDK, `@clockgrove/client` at the exact version in [`apps/console/package.json`](apps/console/package.json), and runs its local world from one engine commit, named in [`CLOCKGROVE_COMMIT`](CLOCKGROVE_COMMIT). To move the SDK, change its version and `pnpm install`; to move the world, change the SHA and run `bash scripts/clockgrove.sh fetch` again; fix what the engine changed in the same pull request. [AGENTS.md](AGENTS.md) has the rules for human and agent contributors alike.
+The console builds against the engine's published SDK, `@clockgrove/client` at one exact version pinned in two manifests: [`apps/console/package.json`](apps/console/package.json) for the app and the root [`package.json`](package.json) for the browser journeys. It runs its local world from one engine commit, named in [`CLOCKGROVE_COMMIT`](CLOCKGROVE_COMMIT). To move the SDK, change its version in both manifests and `pnpm install`; to move the world, change the SHA and run `bash scripts/clockgrove.sh fetch` again; fix what the engine changed in the same pull request. [AGENTS.md](AGENTS.md) has the rules for human and agent contributors alike.
 
 ### Browser journeys
 
