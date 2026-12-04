@@ -94,9 +94,14 @@ it("approves the approvals scenario's waiting call from the keyboard and denies 
       await expect
         .poll(() => steps(cedar.sessionId), POLL)
         .toContain("tool_execution/succeeded/ok");
-      await expect
-        .poll(() => steps(sessionId), POLL)
-        .toContain("tool_execution/failed/approval_denied");
+      // The activation's own turn holds the run, as for cedar: read its session from the activation.
+      const birchSteps = async () => {
+        const birch = (await activations()).find(
+          ({ configurationId }) => configurationId === "approvals-birch",
+        );
+        return birch ? steps(birch.sessionId) : [];
+      };
+      await expect.poll(birchSteps, POLL).toContain("tool_execution/failed/approval_denied");
     },
     { scenario: "approvals" },
   );
