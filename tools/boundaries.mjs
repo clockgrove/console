@@ -1,7 +1,7 @@
 // The console's dependency rule (AGENTS.md): it talks to the engine only through @clockgrove/client,
-// @clockgrove/contracts and the protocol. The app's source imports nothing else from the engine, and
-// beside React nothing else at all. No source, test, script or config imports a path in the engine
-// checkout (.clockgrove/) or another engine package, and no Vite or Vitest config names the checkout
+// the SDK the engine publishes on npm, and the protocol. The app's source imports nothing else from the
+// engine, and beside React nothing else at all. No source, test, script or config imports a path in the
+// engine checkout (.clockgrove/) or another engine package, and no Vite or Vitest config names the checkout
 // (an alias of `vitest` to the engine's copy, say): a local world is the engine's world command, run
 // as a process (tools/local-world.mjs). Run by `pnpm check`.
 import { readdir, readFile } from "node:fs/promises";
@@ -11,12 +11,7 @@ import ts from "typescript";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const app = path.join(root, "apps/console/src");
-const APP_PACKAGES = new Set([
-  "@clockgrove/client",
-  "@clockgrove/contracts",
-  "react",
-  "react-dom/client",
-]);
+const APP_PACKAGES = new Set(["@clockgrove/client", "react", "react-dom/client"]);
 const SOURCE = /\.(?:[cm]?[jt]s|tsx)$/u;
 const CONFIG = /^vite(?:st)?(?:\.[\w-]+)*\.config\.[cm]?[jt]s$/u;
 const SKIPPED = new Set(["node_modules", "dist", ".clockgrove", ".git"]);
@@ -86,13 +81,13 @@ for (const file of everywhere) {
   const source = await readFile(file, "utf8");
   const name = path.relative(root, file);
   for (const { specifier } of imports(file, source)) {
-    const engine = /^@clockgrove\/(?!client$|contracts$)/u.test(specifier);
+    const engine = /^@clockgrove\/(?!client$)/u.test(specifier);
     const target = specifier.startsWith(".")
       ? path.relative(root, path.resolve(path.dirname(file), specifier))
       : specifier;
     if (engine || target.split(/[\\/]/u).includes(".clockgrove"))
       problems.push(
-        `${name}: imports ${specifier}; reach the engine through its packages or its world command`,
+        `${name}: imports ${specifier}; reach the engine through @clockgrove/client or its world command`,
       );
   }
   if (CONFIG.test(path.basename(file)) && source.includes(".clockgrove"))

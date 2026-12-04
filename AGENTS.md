@@ -4,10 +4,11 @@ This repository is the owner console for Clockgrove worlds: a public, MIT-licens
 
 ## The engine boundary
 
-- **Pin the engine by commit.** `CLOCKGROVE_COMMIT` holds one full commit of [clockgrove/clockgrove](https://github.com/clockgrove/clockgrove). `bash scripts/clockgrove.sh fetch` installs it into `.clockgrove/`, which Git ignores. Never edit `.clockgrove/`; a change the engine must make is an issue on the engine, and the console moves the pin once it lands.
-- **Talk to the engine only through `@clockgrove/client`, `@clockgrove/contracts` and the protocol.** The app imports nothing else from the engine, and beside React nothing else at all; `tools/boundaries.mjs` (run by `pnpm check`) enforces it. Runtime routes the client package does not wrap are called with `fetch` from `apps/console/src/session.ts`, the console's one door to the runtime.
+- **Build against the published SDK.** The console depends on the engine's SDK as an outside game would: `@clockgrove/client` from npm, at one exact version. Its protocol types and decoders come from that package; the engine's private packages are never imported or linked, and nothing links a package out of the engine checkout. A protocol type or decoder the SDK does not export is an issue on the engine, never a copy here.
+- **Pin the engine's local world by commit.** `CLOCKGROVE_COMMIT` holds one full commit of [clockgrove/clockgrove](https://github.com/clockgrove/clockgrove) whose world command `pnpm dev` and the browser journeys run. `bash scripts/clockgrove.sh fetch` installs it into `.clockgrove/`, which Git ignores; `pnpm install`, `pnpm check`, `pnpm test` and `pnpm build` do not need it. Never edit `.clockgrove/`; a change the engine must make is an issue on the engine, and the console moves the pin once it lands.
+- **Talk to the engine only through `@clockgrove/client` and the protocol.** The app imports nothing else from the engine, and beside React nothing else at all; `tools/boundaries.mjs` (run by `pnpm check`) enforces it. Runtime routes the client package does not wrap are called with `fetch` from `apps/console/src/session.ts`, the console's one door to the runtime.
 - **Upstream never depends on downstream.** The engine knows nothing of this repository. Never ask it to import, test or special-case the console.
-- **No engine internals in tests either.** No source, test, script or config imports a path under `.clockgrove/` or an engine package beside client and contracts, and no Vite or Vitest config names `.clockgrove/` (`tools/boundaries.mjs` checks it). A world is the engine's world command, run as a process: `node .clockgrove/scripts/dev-world.mjs` (`tools/local-world.mjs`), reached through the protocol with the credentials its ready line prints. State the protocol cannot create is not seeded behind it.
+- **No engine internals in tests either.** No source, test, script or config imports a path under `.clockgrove/` or an engine package beside the client, and no Vite or Vitest config names `.clockgrove/` (`tools/boundaries.mjs` checks it). A world is the engine's world command, run as a process: `node .clockgrove/scripts/dev-world.mjs` (`tools/local-world.mjs`), reached through the protocol with the credentials its ready line prints. State the protocol cannot create is not seeded behind it.
 - **Engine behaviour is tested in the engine.** A console test proves what the console shows and sends: its user-visible behaviour through the real path, a real browser against a real world. It does not re-prove what the runtime authorizes, records or computes.
 
 ## Rules
@@ -24,7 +25,7 @@ This repository is the owner console for Clockgrove worlds: a public, MIT-licens
 
 ## Commands
 
-- `bash scripts/clockgrove.sh fetch`: the pinned engine, before `pnpm install`.
+- `bash scripts/clockgrove.sh fetch`: the pinned engine's local world, needed only by `pnpm dev` and the browser journeys.
 - `pnpm check`: Biome, the dependency boundary, type-check.
 - `pnpm test`: unit and contract tests (`apps/console/test/`).
 - `pnpm build`: the static app in `apps/console/dist`.

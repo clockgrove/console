@@ -1,4 +1,3 @@
-import { ApiRefusal } from "@clockgrove/client";
 import type {
   EntitySelection,
   EventId,
@@ -11,7 +10,8 @@ import type {
   RunView,
   RunWalk,
   UsagePage,
-} from "@clockgrove/contracts";
+} from "@clockgrove/client";
+import { ApiRefusal } from "@clockgrove/client";
 import { useEffect, useState } from "react";
 import type { ConsoleSession, DebuggerJournalPage } from "../session.js";
 

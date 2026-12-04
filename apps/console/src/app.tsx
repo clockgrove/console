@@ -1,3 +1,4 @@
+import type { BrowserScope, WorldDirectory } from "@clockgrove/client";
 import {
   ApiRefusal,
   type CredentialProvider,
@@ -8,7 +9,6 @@ import {
   sameSceneScope,
   sceneSocket,
 } from "@clockgrove/client";
-import type { BrowserScope, WorldDirectory } from "@clockgrove/contracts";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { ConsoleSession, readDirectory } from "./session.js";
 import { Conversations } from "./tools/conversations.js";

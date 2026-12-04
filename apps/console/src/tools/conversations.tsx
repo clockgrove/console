@@ -1,5 +1,4 @@
-import type { ObjectId } from "@clockgrove/client";
-import type { ConversationMessage, ConversationSession } from "@clockgrove/contracts";
+import type { ConversationMessage, ConversationSession, ObjectId } from "@clockgrove/client";
 import { useCallback, useEffect, useState } from "react";
 import type { ConsoleSession } from "../session.js";
 import { EffectApprovals } from "./effect-approvals.js";

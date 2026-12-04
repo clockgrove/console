@@ -1,4 +1,4 @@
-import type { RunWalk } from "@clockgrove/contracts";
+import type { RunWalk } from "@clockgrove/client";
 import { useEffect, useState } from "react";
 import type { ConsoleSession } from "../session.js";
 

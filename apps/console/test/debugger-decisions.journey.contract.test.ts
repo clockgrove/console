@@ -1,5 +1,4 @@
-import { ApiRefusal } from "@clockgrove/client";
-import { decodeEntitySelection, type EntitySelection } from "@clockgrove/contracts";
+import { ApiRefusal, decodeEntitySelection, type EntitySelection } from "@clockgrove/client";
 import { expect, it } from "vitest";
 import { recentDecisions } from "../src/tools/world-debugger.js";
 

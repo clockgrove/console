@@ -1,11 +1,6 @@
 import {
-  type CredentialProvider,
-  type Refused,
-  type WorldAccess,
-  WorldClient,
-} from "@clockgrove/client";
-import {
   type BrowserScope,
+  type CredentialProvider,
   decodeRunWalk,
   type EntitySelection,
   type EntitySelectionRequest,
@@ -13,10 +8,13 @@ import {
   type ObjectId,
   type RecordedWhy,
   type RecordedWhyRequest,
+  type Refused,
   type RunSummary,
   type UsagePage,
+  type WorldAccess,
+  WorldClient,
   type WorldDirectory,
-} from "@clockgrove/contracts";
+} from "@clockgrove/client";
 
 export interface InternalGrant {
   readonly capability: string;
@@ -188,7 +186,7 @@ export class ConsoleSession {
   }
   /**
    * An effect approval read or decision for this space, authorized anew on every request. The
-   * answer is undecoded: each caller decodes it with its route's `@clockgrove/contracts` decoder.
+   * answer is undecoded: each caller decodes it with its route's `@clockgrove/client` decoder.
    */
   async effectRequest(operation: string, payload: object = {}): Promise<unknown> {
     const response = await this.post(`/v1/runtime/effects/${operation}`, {

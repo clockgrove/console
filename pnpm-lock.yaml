@@ -170,11 +170,8 @@ importers:
         specifier: 2.6.9
         version: 2.6.9
       '@clockgrove/client':
-        specifier: link:.clockgrove/packages/client
-        version: link:.clockgrove/packages/client
-      '@clockgrove/contracts':
-        specifier: link:.clockgrove/packages/contracts
-        version: link:.clockgrove/packages/contracts
+        specifier: 0.1.0
+        version: 0.1.0
       '@types/node':
         specifier: 26.6.11
         version: 26.6.11
@@ -200,11 +197,8 @@ importers:
   apps/console:
     dependencies:
       '@clockgrove/client':
-        specifier: link:../../.clockgrove/packages/client
-        version: link:../../.clockgrove/packages/client
-      '@clockgrove/contracts':
-        specifier: link:../../.clockgrove/packages/contracts
-        version: link:../../.clockgrove/packages/contracts
+        specifier: 0.1.0
+        version: 0.1.0
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -295,6 +289,10 @@ packages:
     engines: {node: '>=14.21.3'}
     cpu: [x64]
     os: [win32]
+
+  '@clockgrove/client@0.1.0':
+    resolution: {integrity: sha512-uMfsblWPIlh2bZm7qtvrEoTe5yz0Pwa0Nxp6t/e6zIG1V02Iv8Dyy6zzddQoU7sOupNVzvOsV4v0hoCCYl+Z5w==}
+    engines: {node: '>=22'}
 
   '@jridgewell/resolve-uri@3.1.3':
     resolution: {integrity: sha512-lhTtjtoEArWBjismtfS761S9Hlyn+nIZqOZVYoZ1Xn82PMNMVnk+jj/NhC4fAXGTs7ydONcJiR5vyQBTMDu27g==}
@@ -909,6 +907,8 @@ snapshots:
 
   '@biomejs/cli-win32-x64@2.6.9':
     optional: true
+
+  '@clockgrove/client@0.1.0': {}
 
   '@jridgewell/resolve-uri@3.1.3': {}
 
