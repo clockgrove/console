@@ -1,4 +1,9 @@
-import { type Refused, type WorldAccess, WorldClient } from "@clockgrove/client";
+import {
+  type CredentialProvider,
+  type Refused,
+  type WorldAccess,
+  WorldClient,
+} from "@clockgrove/client";
 import {
   type BrowserScope,
   decodeRunWalk,
@@ -111,23 +116,26 @@ export interface DebuggerJournalPage {
     | { readonly status: "unavailable"; readonly to: string; readonly reason: string };
 }
 
-/** Reads the world directory with a credential; the runtime alone verifies it. */
-export function readDirectory(origin: string, credential: string): Promise<WorldDirectory> {
+/** Reads the world directory with the owner's credential provider; the runtime alone verifies it. */
+export function readDirectory(
+  origin: string,
+  credential: CredentialProvider,
+): Promise<WorldDirectory> {
   return new WorldClient(origin).readDirectory(credential, new AbortController().signal);
 }
 
 /**
  * One owner's authorized access to one world space: every read and decision goes through the
- * runtime's HTTP protocol with the signed-in credential, which the server authorizes anew on each
- * request. A new credential or scope is a new session.
+ * runtime's HTTP protocol with a fresh token from the signed-in credential provider, which the server
+ * authorizes anew on each request. A new sign-in or scope is a new session.
  */
 export class ConsoleSession {
   private readonly world: WorldClient;
   constructor(
     private readonly origin: string,
-    private readonly credential: string,
+    private readonly credential: CredentialProvider,
     readonly scope: BrowserScope,
-    /** Called when the runtime refuses the credential itself (401). */
+    /** Called when the runtime refuses the credential itself (401, but not `issuer-unavailable`). */
     private readonly unauthorized: () => void = () => undefined,
   ) {
     this.world = new WorldClient(origin);
@@ -135,13 +143,28 @@ export class ConsoleSession {
   private access(): WorldAccess {
     return { credential: this.credential, scope: this.scope, unauthorized: this.unauthorized };
   }
-  private post(path: string, body: object): Promise<Response> {
-    return fetch(new URL(path, this.origin), {
+  /**
+   * A runtime route the client package does not wrap, with a fresh token from the provider and no
+   * cookies. A 401 signs the owner out as the client package's `unauthorized` does, except
+   * `issuer-unavailable`: the token's issuer is down, the token is not refused.
+   */
+  private async post(path: string, body: object): Promise<Response> {
+    const token = await this.credential();
+    const response = await fetch(new URL(path, this.origin), {
       method: "POST",
       cache: "no-store",
-      headers: { authorization: `Bearer ${this.credential}`, "content-type": "application/json" },
+      credentials: "omit",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
       body: JSON.stringify(body),
     });
+    if (response.status === 401) {
+      const answer = (await response
+        .clone()
+        .json()
+        .catch(() => undefined)) as { reason?: unknown; error?: unknown } | undefined;
+      if ((answer?.reason ?? answer?.error) !== "issuer-unavailable") this.unauthorized();
+    }
+    return response;
   }
   /** An MCP installation operation for this space; the server checks the installation grant. */
   async mcpRequest<T>(operation: string, payload: object = {}): Promise<T> {
