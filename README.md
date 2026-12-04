@@ -4,14 +4,14 @@
 
 A Clockgrove world runs on its own. Its inhabitants perceive, decide and talk, and some of them can use real tools over MCP: search the web, call an API, write to a service. A world like that needs someone in charge who can see what is happening and say no. This is that person's screen.
 
-The console is a browser app for a world's owner. It connects to a running world with the owner's credential and holds no authority of its own: the world checks every read and every decision, every time.
+The console is a browser app for a world's owner. It runs on its own origin and connects to a running world with a token from the game's own identity provider, one of the issuers the world trusts. It holds no authority of its own: the world checks the token on every read and every decision, every time. The token stays in the page's memory, never in storage or a URL, and the console signs the owner out as soon as the world stops accepting it.
 
 ## What an owner can do
 
-- **Approve outside actions before they run.** An inhabitant's call that would change something outside the world waits for an owner, shown with its exact request. Approve it, deny it, or settle one whose result was uncertain after checking the provider.
+- **Approve outside actions before they run.** An inhabitant's call that would change something outside the world waits for an owner, shown with its exact request. Approve it or deny it and see what came of it (sent, or refused), or settle one whose result was uncertain after checking the provider.
 - **Inspect every run.** The run drawer shows what a conversation turn did: its model, each model and tool call, tokens, outcome and cost.
 - **Control what inhabitants may use.** Review an inhabitant's internal grants and model budget, and revoke a grant.
-- **Manage MCP access.** Issue and revoke member tokens for your own coding agent, grant or withdraw an MCP client's consent, and connect remote MCP servers and bind their tools to inhabitants.
+- **Connect remote MCP servers.** List, install (anonymous, static token or OAuth), review and revoke a world's remote MCP servers, and bind their tools to inhabitants. Tokens for people and their agents come from the game's identity provider, not from the console or the world.
 - **Debug the world.** Read the journal with each event's recorded cause, replay to any position and compare it with the live world, list runs and usage, and read an inhabitant's recent decisions: what it perceived, believed, wanted and chose.
 
 ## How it fits
@@ -43,17 +43,19 @@ Then start a local world and the console in front of it:
 pnpm dev
 ```
 
-`pnpm dev` runs the engine's world command (the engine's fixture world, in a disposable database) and serves the console against it. It prints the address to open and the world's owner and player credentials for the sign-in field; they are new every run. Sign in with the owner's. Ctrl-C stops the console and the world and removes its database. Everything runs on your machine, with no account, API key or cloud resource.
+`pnpm dev` runs the engine's world command (the engine's fixture world, in a disposable database) and serves the console from its own origin, `http://127.0.0.1:<port>`, which it names to the world with `--client-origin` so the browser may read the world's answers. It prints the address to open, the world's origin and the owner and player tokens the world's test issuer minted for this run; they are new every run. Paste the owner's `owner.credential` into the sign-in's Token field. Ctrl-C stops the console and the world and removes its database. Everything runs on your machine, with no account, API key or cloud resource.
 
-To use a world you started some other way, name its origin and `pnpm dev` starts no world of its own:
+To use a world you started some other way, name its origin and `pnpm dev` starts no world of its own. It serves the console on `http://127.0.0.1:5173`, so start that world with `--client-origin http://127.0.0.1:5173`, and sign in with a token from an issuer the world trusts:
 
 ```bash
 CLOCKGROVE_WORLD_ORIGIN=http://127.0.0.1:<port> pnpm dev
 ```
 
+`CLOCKGROVE_WORLD_ORIGIN` also sets the world the sign-in form starts with in a `pnpm build`; the owner can enter another.
+
 ## Status
 
-This is early, pre-1.0 software with no release. Two engine changes are on the way: worlds will accept tokens from the game's own identity provider instead of signing people in themselves, and the console will then run on its own origin. Until then it is served on the world's origin, which the dev server does for you. Issues are welcome. Pull requests from outside contributors are not accepted before 1.0.
+This is early, pre-1.0 software with no release. Issues are welcome. Pull requests from outside contributors are not accepted before 1.0.
 
 ## Develop
 
@@ -65,7 +67,7 @@ pnpm build   # apps/console/dist
 
 | Path | What it is |
 | --- | --- |
-| [`apps/console/src/app.tsx`](apps/console/src/app.tsx) | The shell: sign-in, world selector and scene feed |
+| [`apps/console/src/app.tsx`](apps/console/src/app.tsx) | The shell: token sign-in, its credential provider, world selector and scene feed |
 | [`apps/console/src/session.ts`](apps/console/src/session.ts) | The console's one door to the world |
 | [`apps/console/src/tools`](apps/console/src/tools) | The owner tools |
 | [`tests/e2e`](tests/e2e) | Browser journeys |
@@ -77,7 +79,7 @@ The console builds against one engine commit, named in [`CLOCKGROVE_COMMIT`](CLO
 
 ### Browser journeys
 
-`tests/e2e` drives the console in headless Chromium against a local world: the run drawer and the world debugger (`--scenario runs`), internal grants (`--scenario grants`) and the Capabilities screen against the world's fixture MCP servers. Each journey starts its world with the engine's world command, in the named scenario where it needs one, signs in with the credentials it prints, reaches the world only through the protocol and stops it cleanly. They need PostgreSQL with pgvector and the engine's pinned Chromium:
+`tests/e2e` drives the console in headless Chromium against a local world: the run drawer and the world debugger (`--scenario runs`), internal grants (`--scenario grants`), approving one outside call and denying another (`--scenario approvals`) and the Capabilities screen against the world's fixture MCP servers. Each journey serves the console on its own origin, starts its world with the engine's world command naming that origin (`--client-origin`), in the named scenario where it needs one, signs in with the tokens it prints, reaches the world only through the protocol and stops it cleanly. They need PostgreSQL with pgvector and the engine's pinned Chromium:
 
 ```bash
 bash scripts/clockgrove.sh toolchain postgresql pgvector browser-deps
@@ -85,7 +87,7 @@ pnpm exec playwright install chromium
 CI=true pnpm test:browser
 ```
 
-Pull requests run `pnpm check`, `pnpm test` and `pnpm build`. The journeys run nightly, on demand and on a pull request labelled `browser`, in [`browser.yml`](.github/workflows/browser.yml).
+Pull requests run `pnpm check`, `pnpm test` and `pnpm build`. The journeys run nightly, on demand, on Pendulum's pull requests and on a pull request labelled `browser`, in [`browser.yml`](.github/workflows/browser.yml).
 
 ## Help, security and licence
 

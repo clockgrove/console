@@ -15,7 +15,7 @@ it("lists the grants scenario's internal grant, revokes it from the keyboard, an
       /** The keeper's grant as `/v1/runtime/activations/inspect` answers it to the owner. */
       const inspected = async () => {
         const answer = await world.interact(
-          { credential: owner, scope: ready.scope },
+          { credential: async () => owner, scope: ready.scope },
           "/v1/runtime/activations/inspect",
           { actorId: ACTOR },
           true,
@@ -63,7 +63,7 @@ it("lists the grants scenario's internal grant, revokes it from the keyboard, an
       const player = ready.player.credential;
       const companionSession = await talk(player).open(COMPANION);
       const configured = await world.interact(
-        { credential: player, scope: ready.scope },
+        { credential: async () => player, scope: ready.scope },
         "/v1/runtime/activations/configure",
         {
           actorId: COMPANION,

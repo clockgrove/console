@@ -9,7 +9,7 @@ it("shows the runs scenario's recorded steps in the run drawer and the debugger,
   await withConsole(
     async ({ ready, world, origin, page, talk }) => {
       const owner = ready.owner.credential;
-      const access = { credential: owner, scope: ready.scope };
+      const access = { credential: async () => owner, scope: ready.scope };
       /** A protocol answer under the owner's credential; anything but 200 fails the journey. */
       const read = async (endpoint, body) => {
         const answer = await world.interact(access, endpoint, body);

@@ -4,21 +4,33 @@
 // SIGTERM reaches it. Used by `pnpm dev` (scripts/dev.mjs) and the browser journeys.
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { createServer } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 export const WORLD_COMMAND = path.join(root, ".clockgrove/scripts/dev-world.mjs");
 
+/** A loopback port free now, for a server that must be named before it listens (the console). */
+export async function freePort() {
+  const server = createServer().listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const { port } = server.address();
+  server.close();
+  await once(server, "close");
+  return port;
+}
+
 /**
  * Starts a world on a free loopback port, in the pack's named `scenario` when one is given
- * (docs/runbooks/runtime.md, "Local world scenarios"). `ready` resolves with its ready line, parsed
+ * (docs/runbooks/runtime.md, "Local world scenarios"), letting the browser page served from
+ * `clientOrigin` read its answers (`--client-origin`; the console runs on its own origin). `ready` resolves with its ready line, parsed
  * (origin, scene, scope, spaces, pack, seed, scenario, owner, player and mcp), and rejects when the world exits first or
  * prints something else. `stop()` sends SIGTERM, at any time, and resolves with the command's exit
  * code; `exited` resolves with it however the world ends. The world's progress and logs go to this
  * process's stderr.
  */
-export function startWorld({ seed, scenario, command = WORLD_COMMAND } = {}) {
+export function startWorld({ seed, scenario, clientOrigin, command = WORLD_COMMAND } = {}) {
   const world = spawn(
     process.execPath,
     [
@@ -27,6 +39,7 @@ export function startWorld({ seed, scenario, command = WORLD_COMMAND } = {}) {
       "0",
       ...(seed === undefined ? [] : ["--seed", seed]),
       ...(scenario === undefined ? [] : ["--scenario", scenario]),
+      ...(clientOrigin === undefined ? [] : ["--client-origin", clientOrigin]),
     ],
     { cwd: root, stdio: ["ignore", "pipe", "inherit"] },
   );

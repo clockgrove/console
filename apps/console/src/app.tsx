@@ -1,5 +1,6 @@
 import {
   ApiRefusal,
+  type CredentialProvider,
   type LivingScene,
   type ObjectId,
   SceneProjectionClient,
@@ -18,18 +19,35 @@ import { WorldDebugger } from "./tools/world-debugger.js";
 import { parseWorldRoute, worldRoutePath } from "./world-route.js";
 
 type Directory =
-  | { readonly status: "signed out" | "signing in" | "refused" | "unavailable" }
-  | { readonly status: "ready"; readonly credential: string; readonly directory: WorldDirectory };
+  | {
+      readonly status: "signed out" | "signing in" | "refused" | "unavailable" | "token lost";
+    }
+  | {
+      readonly status: "ready";
+      readonly origin: string;
+      readonly credential: CredentialProvider;
+      readonly directory: WorldDirectory;
+    };
+
+/**
+ * The world the sign-in field names by default: `CLOCKGROVE_WORLD_ORIGIN` where the console was
+ * served or built (apps/console/vite.config.ts), else empty.
+ */
+const DEFAULT_WORLD_ORIGIN = __CLOCKGROVE_WORLD_ORIGIN__;
 
 /** The scene feed of the chosen space, through the engine's scene protocol, for its entity list. */
-function useScene(origin: string, credential: string | undefined, scope: BrowserScope | undefined) {
+function useScene(
+  origin: string | undefined,
+  credential: CredentialProvider | undefined,
+  scope: BrowserScope | undefined,
+) {
   const [state, setState] = useState<{
     readonly status: SceneStreamStatus;
     readonly scene: LivingScene | undefined;
   }>();
   useEffect(() => {
     setState(undefined);
-    if (credential === undefined || scope === undefined) return;
+    if (origin === undefined || credential === undefined || scope === undefined) return;
     const client = new SceneProjectionClient(
       scope,
       () => sceneSocket(scope, credential, origin),
@@ -42,11 +60,13 @@ function useScene(origin: string, credential: string | undefined, scope: Browser
 }
 
 /**
- * The owner console: sign in with a member credential, choose a world space from the directory the
- * runtime answers, then use the owner tools on it. The runtime authorizes every request; this shell
- * holds the credential only in memory.
+ * The owner console: sign in with a token from the game's identity provider, choose a world space
+ * from the directory the runtime answers, then use the owner tools on it. The runtime authorizes
+ * every request; this shell holds the token only in memory, behind the one credential provider every
+ * request takes it from, and signs the owner out once the world refuses it.
  */
-export function ConsoleApp({ origin }: { readonly origin: string }) {
+export function ConsoleApp() {
+  const [worldInput, setWorldInput] = useState(DEFAULT_WORLD_ORIGIN);
   const [input, setInput] = useState("");
   const [directory, setDirectory] = useState<Directory>({ status: "signed out" });
   const [path, setPath] = useState(location.pathname);
@@ -63,6 +83,7 @@ export function ConsoleApp({ origin }: { readonly origin: string }) {
     signedIn && route.kind === "world"
       ? signedIn.directory.entries.find((candidate) => sameSceneScope(candidate, route.scope))
       : undefined;
+  const origin = signedIn?.origin;
   const credential = signedIn?.credential;
   const scope = useMemo<BrowserScope | undefined>(
     () =>
@@ -76,22 +97,37 @@ export function ConsoleApp({ origin }: { readonly origin: string }) {
   );
   const session = useMemo(
     () =>
-      credential && scope
-        ? new ConsoleSession(origin, credential, scope, () => setDirectory({ status: "refused" }))
+      origin && credential && scope
+        ? new ConsoleSession(origin, credential, scope, () =>
+            setDirectory({ status: "token lost" }),
+          )
         : undefined,
     [origin, credential, scope],
   );
   const feed = useScene(origin, credential, scope);
+  const lost = feed?.status === "authorization_lost";
+  useEffect(() => {
+    if (lost) setDirectory({ status: "token lost" });
+  }, [lost]);
   const scene = feed?.scene;
   const actors = scene?.entities ?? [];
   const chosenActor = actors.find((entity) => entity.objectId === actor)?.objectId;
   const signIn = (event: FormEvent) => {
     event.preventDefault();
-    const entered = input;
+    const token = input;
     setInput("");
+    let world: string;
+    try {
+      world = new URL(worldInput).origin;
+    } catch {
+      setDirectory({ status: "unavailable" });
+      return;
+    }
+    // The one credential provider of this sign-in: every request takes its token from here.
+    const credential: CredentialProvider = async () => token;
     setDirectory({ status: "signing in" });
-    readDirectory(origin, entered).then(
-      (read) => setDirectory({ status: "ready", credential: entered, directory: read }),
+    readDirectory(world, credential).then(
+      (read) => setDirectory({ status: "ready", origin: world, credential, directory: read }),
       (error) =>
         setDirectory({
           status:
@@ -154,10 +190,17 @@ export function ConsoleApp({ origin }: { readonly origin: string }) {
         )}
       </header>
       <main className="cg-main">
-        <a href="/mcp/tokens">Manage MCP access</a>
         {!signedIn && (
           <form onSubmit={signIn}>
-            <label htmlFor="credential">Local session credential</label>
+            <label htmlFor="world-origin">World origin</label>
+            <input
+              id="world-origin"
+              type="url"
+              required
+              value={worldInput}
+              onChange={(event) => setWorldInput(event.target.value)}
+            />
+            <label htmlFor="credential">Token</label>
             <input
               id="credential"
               type="password"
@@ -172,6 +215,9 @@ export function ConsoleApp({ origin }: { readonly origin: string }) {
           </form>
         )}
         {directory.status === "refused" && <p role="alert">Sign-in refused.</p>}
+        {directory.status === "token lost" && (
+          <p role="alert">Signed out: the world no longer accepts this token.</p>
+        )}
         {directory.status === "unavailable" && (
           <p role="alert">World directory unavailable. Sign in again to retry.</p>
         )}
