@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import type { EffectApproval, EffectApprovalState } from "@clockgrove/contracts";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ConsoleSession } from "../session.js";
 
 interface ApprovalPreview {
@@ -22,6 +23,24 @@ interface UncertainWrite {
   readonly outcomeCode: string;
   readonly retryAllowed: boolean;
 }
+/** An approval decided through this view, kept once it leaves the pending list. */
+interface DecidedApproval {
+  readonly approvalId: string;
+  readonly capability: string;
+  readonly arguments: unknown;
+  readonly state: EffectApprovalState;
+}
+
+const FINAL: readonly EffectApprovalState[] = ["consumed", "denied", "revoked", "expired"];
+const OUTCOME: Readonly<Record<EffectApprovalState, string>> = {
+  pending: "Awaiting approval",
+  approved: "Approved: the call has not run yet.",
+  // The engine consumes an approval when it reserves the approved call to run.
+  consumed: "Approved: the call was sent.",
+  denied: "Denied: the call was refused.",
+  revoked: "Revoked: the call will not run.",
+  expired: "Expired: the call will not run.",
+};
 
 /** Previews and decisions are server-authorized anew on every request. */
 export function EffectApprovals({
@@ -37,6 +56,12 @@ export function EffectApprovals({
   const [uncertain, setUncertain] = useState<UncertainWrite[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [decided, setDecided] = useState<DecidedApproval[]>([]);
+  const decidedRef = useRef(decided);
+  const remember = (next: DecidedApproval[]) => {
+    decidedRef.current = next;
+    setDecided(next);
+  };
   const refresh = useCallback(async () => {
     const result = await session.effectRequest<{ approvals: ApprovalPreview[] }>(
       "approvals",
@@ -50,6 +75,24 @@ export function EffectApprovals({
       );
       setUncertain(unresolved.uncertain);
     }
+    const read = await Promise.all(
+      decidedRef.current.map(async (entry) =>
+        FINAL.includes(entry.state)
+          ? entry
+          : {
+              ...entry,
+              state: (
+                await session.effectRequest<EffectApproval>("approval", {
+                  approvalId: entry.approvalId,
+                })
+              ).state,
+            },
+      ),
+    );
+    decidedRef.current = decidedRef.current.map(
+      (entry) => read.find(({ approvalId }) => approvalId === entry.approvalId) ?? entry,
+    );
+    setDecided(decidedRef.current);
   }, [session, sessionId, operator]);
   useEffect(() => {
     let active = true;
@@ -69,11 +112,12 @@ export function EffectApprovals({
       clearTimeout(timer);
     };
   }, [refresh]);
-  const act = async (action: string, payload: object) => {
+  const act = async (action: string, payload: object, done?: (answer: EffectApproval) => void) => {
     setBusy(true);
     setError("");
     try {
-      await session.effectRequest(action, payload);
+      const answer = await session.effectRequest<EffectApproval>(action, payload);
+      done?.(answer);
       await refresh();
     } catch {
       setError("Effect controls unavailable. Refresh to read the recorded decision.");
@@ -81,54 +125,69 @@ export function EffectApprovals({
       setBusy(false);
     }
   };
+  const decide = (
+    { approval, capability, arguments: args }: ApprovalPreview,
+    decision: "approved" | "denied",
+  ) =>
+    void act("decide", { approvalId: approval.approvalId, decision }, ({ state }) =>
+      remember([
+        ...decidedRef.current.filter(({ approvalId }) => approvalId !== approval.approvalId),
+        {
+          approvalId: approval.approvalId,
+          capability: capability ?? approval.effectId,
+          arguments: args,
+          state,
+        },
+      ]),
+    );
   return (
     <aside aria-label={operator ? "Operator approvals" : "Call approvals"}>
       {operator && <h2>Approvals and uncertain writes</h2>}
-      {approvals.map(({ approval, capability, arguments: args }) => (
-        <section key={approval.approvalId} aria-label={`Approval ${approval.approvalId}`}>
-          <p>Proposed call: {capability ?? approval.effectId}</p>
-          <p>Effect: {approval.effectId}</p>
-          <p>
-            Scope: {approval.worldId} / {approval.timelineId} / {approval.spaceId}
-          </p>
-          <p>{approval.state === "pending" ? "Awaiting approval" : `Approval ${approval.state}`}</p>
-          <section aria-label="Exact call arguments">
-            <pre>{JSON.stringify(args, null, 2)}</pre>
+      {approvals.map((preview) => {
+        const { approval, capability, arguments: args } = preview;
+        return (
+          <section key={approval.approvalId} aria-label={`Approval ${approval.approvalId}`}>
+            <p>Proposed call: {capability ?? approval.effectId}</p>
+            <p>Effect: {approval.effectId}</p>
+            <p>
+              Scope: {approval.worldId} / {approval.timelineId} / {approval.spaceId}
+            </p>
+            <p>
+              {approval.state === "pending" ? "Awaiting approval" : `Approval ${approval.state}`}
+            </p>
+            <section aria-label="Exact call arguments">
+              <pre>{JSON.stringify(args, null, 2)}</pre>
+            </section>
+            <p>
+              Expires <time dateTime={approval.expiresAt}>{approval.expiresAt}</time>
+            </p>
+            {approval.state === "pending" && (
+              <>
+                <button type="button" disabled={busy} onClick={() => decide(preview, "approved")}>
+                  Approve exact call
+                </button>
+                <button type="button" disabled={busy} onClick={() => decide(preview, "denied")}>
+                  Deny call
+                </button>
+              </>
+            )}
+            {(approval.state === "pending" || approval.state === "approved") && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void act("revoke", { approvalId: approval.approvalId })}
+              >
+                Revoke approval
+              </button>
+            )}
           </section>
-          <p>
-            Expires <time dateTime={approval.expiresAt}>{approval.expiresAt}</time>
-          </p>
-          {approval.state === "pending" && (
-            <>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() =>
-                  void act("decide", { approvalId: approval.approvalId, decision: "approved" })
-                }
-              >
-                Approve exact call
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() =>
-                  void act("decide", { approvalId: approval.approvalId, decision: "denied" })
-                }
-              >
-                Deny call
-              </button>
-            </>
-          )}
-          {(approval.state === "pending" || approval.state === "approved") && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void act("revoke", { approvalId: approval.approvalId })}
-            >
-              Revoke approval
-            </button>
-          )}
+        );
+      })}
+      {decided.map((entry) => (
+        <section key={entry.approvalId} aria-label={`Decided approval ${entry.approvalId}`}>
+          <p>Decided call: {entry.capability}</p>
+          <pre>{JSON.stringify(entry.arguments, null, 2)}</pre>
+          <p>{OUTCOME[entry.state]}</p>
         </section>
       ))}
       {uncertain.map((write) => (
