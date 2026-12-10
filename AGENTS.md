@@ -21,7 +21,7 @@ This repository is the owner console for Clockgrove worlds: a public, MIT-licens
 - Run every command through `mise exec --` (or an activated mise shell): `mise.toml` pins Node.js and pnpm.
 - Never use `pgrep -f` or `pkill -f`.
 - Use an existing library before writing your own, and name the choice in the pull request.
-- GitHub issues, pull requests and checks are the delivery record. Each issue has a native type (`Feature`, `Task`, `Bug`) and one priority label (`P0`, `P1`, `P2`).
+- GitHub issues, pull requests and checks are the delivery record. Each issue has a native type (`Feature`, `Task`, `Bug`) and one priority label (`P0`, `P1`, `P2`). File every issue with Pendulum's `pendulum file-issue` (the `pendulum-file` skill): it sets the native issue type (`Feature`, `Task` or `Bug`) and exactly one of `P0`, `P1`, `P2`, refuses an issue without both and verifies both once filed.
 
 ## Commands
 
