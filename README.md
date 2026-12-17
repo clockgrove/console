@@ -85,8 +85,8 @@ The console builds against the engine's published SDK, `@clockgrove/client` at o
 
 ```bash
 bash scripts/clockgrove.sh fetch
-bash scripts/clockgrove.sh toolchain postgresql pgvector browser-deps
-pnpm exec playwright install chromium
+bash scripts/clockgrove.sh toolchain postgresql pgvector
+pnpm exec playwright install --with-deps chromium
 CI=true pnpm test:browser
 ```
 
