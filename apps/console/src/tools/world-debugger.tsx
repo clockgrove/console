@@ -13,7 +13,8 @@ import type {
 } from "@clockgrove/client";
 import { ApiRefusal } from "@clockgrove/client";
 import { useEffect, useState } from "react";
-import type { ConsoleSession, DebuggerJournalPage } from "../session.js";
+import { costText, runCost } from "../cost.js";
+import type { ConsoleSession, CostBreakdown, DebuggerJournalPage } from "../session.js";
 
 type Refused = { readonly refused: string };
 
@@ -26,22 +27,6 @@ type Refused = { readonly refused: string };
  */
 const DECISION_PAGES = 20;
 const ACTOR_NEEDS = ["hunger", "thirst", "wetness", "health", "rain", "uncomfortable", "U"];
-
-/** The step kinds that carry a cost (the ones issue 329 meters); a null cost elsewhere is no cost. */
-const PRICED_KINDS: ReadonlySet<string> = new Set(["model_attempt", "tool_execution"]);
-
-/** The run's cost from its priced steps; says so when a step that carries a cost has none known. */
-export function cost(
-  steps: readonly { readonly kind: string; readonly costMicrousd: number | null }[],
-): string {
-  const priced = steps.filter((step) => step.costMicrousd !== null || PRICED_KINDS.has(step.kind));
-  const known = priced.filter((step) => step.costMicrousd !== null);
-  if (known.length === 0) return "unknown";
-  const total = `$${(known.reduce((sum, step) => sum + (step.costMicrousd ?? 0), 0) / 1e6).toFixed(6)}`;
-  return known.length === priced.length
-    ? total
-    : `at least ${total} (${priced.length - known.length} of ${priced.length} priced steps without a known cost)`;
-}
 
 const refusalOf = (error: unknown) =>
   error instanceof ApiRefusal ? `status ${error.status}` : "runtime unavailable";
@@ -148,6 +133,7 @@ export function WorldDebugger({
       <DebuggerTimeline session={session} journal={journal} />
       <DebuggerRuns session={session} link={link} />
       <DebuggerUsage session={session} />
+      <DebuggerCosts session={session} />
       <DebuggerActors session={session} scene={scene} link={link} />
     </details>
   );
@@ -405,7 +391,7 @@ function RunDetail({ run }: { readonly run: RunView }) {
         Tool calls: {calls("tool_execution") > 0 ? calls("tool_execution") : calls("tool_proposal")}
       </p>
       <p>Approvals: {calls("approval")}</p>
-      <p>Cost: {cost(run.steps)}</p>
+      <p>Cost: {runCost(run.steps)}</p>
     </div>
   );
 }
@@ -465,6 +451,142 @@ function DebuggerUsage({ session }: { readonly session: ConsoleSession }) {
           More usage
         </button>
       )}
+    </section>
+  );
+}
+
+const DAY_MS = 86_400_000;
+type DailyCost = CostBreakdown & { readonly day: string };
+
+/** One cost total and, when it has calls, its split by inhabitant and by feature in the engine's order. */
+function CostBreakdownView({
+  label,
+  breakdown,
+}: {
+  readonly label: string;
+  readonly breakdown: CostBreakdown;
+}) {
+  const { total, byActor, byFeature } = breakdown;
+  return (
+    <section aria-label={`${label} cost`}>
+      <p>{`${label}: ${costText(total)}`}</p>
+      {BigInt(total.calls) !== 0n && (
+        <>
+          <ul aria-label={`${label} cost by inhabitant`}>
+            {byActor.map((item) => (
+              <li
+                key={item.actorId ?? ""}
+              >{`${item.actorId ?? "no inhabitant"}: ${costText(item)}`}</li>
+            ))}
+          </ul>
+          <ul aria-label={`${label} cost by feature`}>
+            {byFeature.map((item) => (
+              <li key={item.feature}>{`${item.feature}: ${costText(item)}`}</li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** A UTC day's section; a day the engine did not answer had no model calls. */
+function DayCost({
+  label,
+  cost,
+}: {
+  readonly label: string;
+  readonly cost: DailyCost | undefined;
+}) {
+  return cost === undefined ? (
+    <section aria-label={`${label} cost`}>
+      <p>{`${label}: no model calls`}</p>
+    </section>
+  ) : (
+    <CostBreakdownView label={label} breakdown={cost} />
+  );
+}
+
+/**
+ * The engine's model cost totals: the whole world, today and the six UTC days before it, and each
+ * private game the owner adds, each split by inhabitant and by feature.
+ */
+function DebuggerCosts({ session }: { readonly session: ConsoleSession }) {
+  const [world, setWorld] = useState<CostBreakdown>();
+  const [daily, setDaily] = useState<{
+    readonly today: number;
+    readonly days: readonly DailyCost[];
+  }>();
+  const [refused, setRefused] = useState<string>();
+  const [gameId, setGameId] = useState("");
+  const [games, setGames] = useState<readonly string[]>([]);
+  const [gameCosts, setGameCosts] = useState<Readonly<Record<string, CostBreakdown | Refused>>>({});
+  const readGame = (id: string) => {
+    void session.readGameCosts(id).then((answer) => {
+      setGameCosts((current) => ({ ...current, [id]: answer }));
+    });
+  };
+  const load = () => {
+    const today = Math.floor(Date.now() / DAY_MS) * DAY_MS;
+    const toMs = today + DAY_MS;
+    void Promise.all([
+      session.readWorldCosts(0, toMs),
+      session.readDailyCosts(today - 6 * DAY_MS, toMs),
+    ]).then(([worldAnswer, dailyAnswer]) => {
+      const refusal =
+        "refused" in worldAnswer
+          ? worldAnswer.refused
+          : "refused" in dailyAnswer
+            ? dailyAnswer.refused
+            : undefined;
+      setRefused(refusal);
+      setWorld("refused" in worldAnswer ? undefined : worldAnswer);
+      setDaily("refused" in dailyAnswer ? undefined : { today, days: dailyAnswer });
+    });
+    for (const id of games) readGame(id);
+  };
+  const addGame = () => {
+    const id = gameId.trim();
+    if (id === "") return;
+    if (!games.includes(id)) setGames([...games, id]);
+    readGame(id);
+  };
+  const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  return (
+    <section aria-label="Debugger costs">
+      <h3>Debugger costs</h3>
+      <p>Model cost totals from the engine; a total with calls of unknown cost is a lower bound.</p>
+      <button type="button" onClick={load}>
+        Load costs
+      </button>
+      {refused !== undefined && <p>Costs refused: {refused}</p>}
+      {world !== undefined && <CostBreakdownView label="World" breakdown={world} />}
+      {daily !== undefined &&
+        [0, 1, 2, 3, 4, 5, 6].map((back) => {
+          const day = dayOf(daily.today - back * DAY_MS);
+          return (
+            <DayCost
+              key={day}
+              label={back === 0 ? "Today" : `Day ${day}`}
+              cost={daily.days.find((item) => item.day === day)}
+            />
+          );
+        })}
+      <label>
+        Game ID <input value={gameId} onChange={(event) => setGameId(event.target.value)} />
+      </label>{" "}
+      <button type="button" onClick={addGame}>
+        Add game
+      </button>
+      {games.map((id) => {
+        const answer = gameCosts[id];
+        if (answer === undefined) return null;
+        return "refused" in answer ? (
+          <p key={id}>{`Game ${id} cost refused: ${answer.refused}`}</p>
+        ) : (
+          <CostBreakdownView key={id} label={`Game ${id}`} breakdown={answer} />
+        );
+      })}
     </section>
   );
 }
