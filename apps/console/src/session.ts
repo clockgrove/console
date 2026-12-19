@@ -1,11 +1,17 @@
 import {
+  ApiRefusal,
   type BrowserScope,
+  ContractDecodeError,
   type CredentialProvider,
   decodeRunWalk,
   type EntitySelection,
   type EntitySelectionRequest,
   type EventId,
   type ObjectId,
+  PrivateGameClient,
+  type PrivateGameEventWhy,
+  type PrivateGameJournal,
+  type PrivateGameList,
   type RecordedWhy,
   type RecordedWhyRequest,
   type Refused,
@@ -142,6 +148,117 @@ function decodeDailyCosts(body: unknown): (CostBreakdown & { readonly day: strin
   return decoded.includes(undefined) ? undefined : decoded.filter((item) => item !== undefined);
 }
 
+export interface PrivateGameModelCall {
+  readonly feature: string;
+  readonly requestedModel: string;
+  readonly servedModel: string;
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  readonly costUsd: number | null;
+  readonly latencyMs: number;
+  readonly firstTextMs: number | null;
+}
+/** One client call record from `GET /v1/private-games/{gameId}/calls`. */
+export interface PrivateGameCall {
+  readonly sequence: number;
+  readonly tool: string;
+  readonly app: string | null;
+  readonly version: string | null;
+  /** The player's words; "redacted" when the owner's ceiling lacks `conversation`. */
+  readonly words: string | null;
+  readonly wordLength: number | null;
+  readonly outcome: string;
+  readonly rule: string | null;
+  readonly commandId: string | null;
+  readonly journalPosition: number | null;
+  readonly points: readonly string[];
+  readonly traceId: string;
+  readonly answerBytes: number | null;
+  readonly elapsedMs: number | null;
+  readonly modelCalls: readonly PrivateGameModelCall[];
+}
+
+const isNumber = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value);
+const isNumberOrNull = (value: unknown): value is number | null =>
+  value === null || isNumber(value);
+const isStringOrNull = (value: unknown): value is string | null =>
+  value === null || typeof value === "string";
+
+function decodeModelCall(body: unknown): PrivateGameModelCall | undefined {
+  const value = body as Record<string, unknown> | undefined;
+  if (
+    typeof value?.feature !== "string" ||
+    typeof value.requestedModel !== "string" ||
+    typeof value.servedModel !== "string" ||
+    !isNumber(value.inputTokens) ||
+    !isNumber(value.outputTokens) ||
+    !isNumberOrNull(value.costUsd) ||
+    !isNumber(value.latencyMs) ||
+    !isNumberOrNull(value.firstTextMs)
+  )
+    return undefined;
+  return {
+    feature: value.feature,
+    requestedModel: value.requestedModel,
+    servedModel: value.servedModel,
+    inputTokens: value.inputTokens,
+    outputTokens: value.outputTokens,
+    costUsd: value.costUsd,
+    latencyMs: value.latencyMs,
+    firstTextMs: value.firstTextMs,
+  };
+}
+
+function decodePrivateGameCall(body: unknown): PrivateGameCall | undefined {
+  const value = body as Record<string, unknown> | undefined;
+  if (
+    !isNumber(value?.sequence) ||
+    typeof value.tool !== "string" ||
+    !isStringOrNull(value.app) ||
+    !isStringOrNull(value.version) ||
+    !isStringOrNull(value.words) ||
+    !isNumberOrNull(value.wordLength) ||
+    typeof value.outcome !== "string" ||
+    !isStringOrNull(value.rule) ||
+    !isStringOrNull(value.commandId) ||
+    !isNumberOrNull(value.journalPosition) ||
+    !Array.isArray(value.points) ||
+    !value.points.every((point) => typeof point === "string") ||
+    typeof value.traceId !== "string" ||
+    !isNumberOrNull(value.answerBytes) ||
+    !isNumberOrNull(value.elapsedMs) ||
+    !Array.isArray(value.modelCalls)
+  )
+    return undefined;
+  const modelCalls = value.modelCalls.map(decodeModelCall);
+  if (modelCalls.includes(undefined)) return undefined;
+  return {
+    sequence: value.sequence,
+    tool: value.tool,
+    app: value.app,
+    version: value.version,
+    words: value.words,
+    wordLength: value.wordLength,
+    outcome: value.outcome,
+    rule: value.rule,
+    commandId: value.commandId,
+    journalPosition: value.journalPosition,
+    points: value.points,
+    traceId: value.traceId,
+    answerBytes: value.answerBytes,
+    elapsedMs: value.elapsedMs,
+    modelCalls: modelCalls.filter((call) => call !== undefined),
+  };
+}
+
+function decodePrivateGameCalls(body: unknown): PrivateGameCall[] | undefined {
+  const calls = (body as { calls?: unknown } | undefined)?.calls;
+  if (!Array.isArray(calls)) return undefined;
+  const decoded = calls.map(decodePrivateGameCall);
+  return decoded.includes(undefined) ? undefined : decoded.filter((call) => call !== undefined);
+}
+
 /** The runtime's journal window (`/v1/runtime/journal`), as the world debugger reads it. */
 export interface DebuggerJournalPage {
   readonly journalHead: string;
@@ -195,6 +312,7 @@ export function readDirectory(
  */
 export class ConsoleSession {
   private readonly world: WorldClient;
+  private readonly games: PrivateGameClient;
   constructor(
     private readonly origin: string,
     private readonly credential: CredentialProvider,
@@ -203,6 +321,7 @@ export class ConsoleSession {
     private readonly unauthorized: () => void = () => undefined,
   ) {
     this.world = new WorldClient(origin);
+    this.games = new PrivateGameClient(origin, (input, init) => this.exchange(input, init));
   }
   private access(): WorldAccess {
     return { credential: this.credential, scope: this.scope, unauthorized: this.unauthorized };
@@ -227,12 +346,14 @@ export class ConsoleSession {
     init: { method: string; headers?: Record<string, string>; body?: string },
   ): Promise<Response> {
     const token = await this.credential();
-    const response = await fetch(new URL(path, this.origin), {
+    return this.exchange(new URL(path, this.origin), {
       ...init,
-      cache: "no-store",
-      credentials: "omit",
       headers: { authorization: `Bearer ${token}`, ...init.headers },
     });
+  }
+  /** One request without cookies or cache; a refused credential signs the owner out. */
+  private async exchange(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+    const response = await fetch(input, { ...init, cache: "no-store", credentials: "omit" });
     if (response.status === 401) {
       const answer = (await response
         .clone()
@@ -387,6 +508,41 @@ export class ConsoleSession {
       () => this.get(`/v1/private-games/${encodeURIComponent(gameId)}/costs`),
       decodeCostBreakdown,
     );
+  }
+  /** One page of the world's retained private games, newest activity first. */
+  listPrivateGames(cursor?: string): Promise<PrivateGameList | Refused> {
+    return this.gameRead((token) =>
+      this.games.list(token, { ...(cursor === undefined ? {} : { cursor }), limit: 50 }),
+    );
+  }
+  /** One private game's whole journal and refusals; only its owner may read them. */
+  readPrivateGameJournal(gameId: string): Promise<PrivateGameJournal | Refused> {
+    return this.gameRead((token) => this.games.journal(gameId, token));
+  }
+  /** The journal event at `position` of one private game and the event that caused it. */
+  readPrivateGameWhy(gameId: string, position: number): Promise<PrivateGameEventWhy | Refused> {
+    return this.gameRead((token) => this.games.whyEvent(gameId, token, position));
+  }
+  /** One private game's client call records after sequence `after`, oldest first. */
+  readPrivateGameCalls(
+    gameId: string,
+    after: number,
+    limit: number,
+  ): Promise<readonly PrivateGameCall[] | Refused> {
+    const query = new URLSearchParams({ after: String(after), limit: String(limit) });
+    return this.costRead(
+      () => this.get(`/v1/private-games/${encodeURIComponent(gameId)}/calls?${query}`),
+      decodePrivateGameCalls,
+    );
+  }
+  private async gameRead<T>(read: (token: string) => Promise<T>): Promise<T | Refused> {
+    try {
+      return await read(await this.credential());
+    } catch (error) {
+      if (error instanceof ApiRefusal) return { refused: error.reason ?? `status ${error.status}` };
+      if (error instanceof ContractDecodeError) return { refused: "malformed answer" };
+      return { refused: "runtime unavailable" };
+    }
   }
   private costQuery(fromMs: number, toMs: number, groupBy: "world" | "day") {
     return { version: 1, ...this.scope, fromMs, toMs, groupBy };
