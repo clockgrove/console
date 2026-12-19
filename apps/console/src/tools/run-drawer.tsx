@@ -1,5 +1,5 @@
 import type { RunWalk } from "@clockgrove/client";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { runCost } from "../cost.js";
 import type { ConsoleSession } from "../session.js";
 
@@ -34,11 +34,7 @@ export function RunDrawer({
     };
   }, [session, sessionId, inputMessageId, onRevoked, refresh]);
   return (
-    <aside aria-label="Run drawer">
-      <h3>Run drawer</h3>
-      <button type="button" onClick={onClose}>
-        Close run drawer
-      </button>
+    <Drawer label="Run drawer" onClose={onClose}>
       {walk?.runs.map((run) => (
         <div key={run.runId}>
           <p>Status: {run.status}</p>
@@ -66,6 +62,27 @@ export function RunDrawer({
           <p>Cost: {runCost(run.steps)}</p>
         </div>
       ))}
+    </Drawer>
+  );
+}
+
+/** The drawer shell: a labelled aside with its heading and close button. */
+export function Drawer({
+  label,
+  onClose,
+  children,
+}: {
+  readonly label: string;
+  readonly onClose: () => void;
+  readonly children?: ReactNode;
+}) {
+  return (
+    <aside aria-label={label}>
+      <h3>{label}</h3>
+      <button type="button" onClick={onClose}>
+        Close {label.charAt(0).toLowerCase() + label.slice(1)}
+      </button>
+      {children}
     </aside>
   );
 }
