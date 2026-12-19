@@ -2,13 +2,15 @@
 // (tools/local-world.mjs), the console served by Vite on its own origin, which the world names with
 // `--client-origin`, and a headless Chromium. A journey reaches the world only through the protocol,
 // with the ready line's owner or player token.
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ConversationTurns, WorldClient } from "@clockgrove/client";
 import { chromium } from "playwright";
 import { createServer } from "vite";
 import { expect } from "vitest";
-import { freePort, startWorld } from "../../tools/local-world.mjs";
+import { freePort, privateGamePack, startWorld } from "../../tools/local-world.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const app = path.join(root, "apps/console");
@@ -21,16 +23,35 @@ const SEED = "console-journeys";
  * "Local world scenarios", lists them). `ready` is the world command's ready line (`ready.owner` and
  * `ready.player` carry the tokens, `ready.mcp` the world's fixture MCP servers), `world` a
  * `WorldClient` on it and `origin` the console's own origin. `talk(token)` opens and sends a member's
- * Talk turns through @clockgrove/client, as a player client would. The world is stopped with SIGTERM
+ * Talk turns through @clockgrove/client, as a player client would. With `privateGames`, the world
+ * runs a copy of the fixture pack that declares a visitor policy (`privateGamePack`), so it serves
+ * private games (`/v1/private-games`), and keeps them in a temporary state directory
+ * (`XDG_STATE_HOME`); both are removed once the world stops. The world is stopped with SIGTERM
  * afterwards and must exit 0.
  */
-export async function withConsole(journey, { scenario } = {}) {
+export async function withConsole(journey, { scenario, privateGames = false } = {}) {
   const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
-  const local = startWorld({ seed: SEED, scenario, clientOrigin: origin });
+  const scratch = privateGames
+    ? await mkdtemp(path.join(os.tmpdir(), "console-private-games-"))
+    : undefined;
+  const removeScratch = () =>
+    scratch === undefined ? undefined : rm(scratch, { recursive: true, force: true });
+  let local;
   let server;
   let browser;
   try {
+    local = startWorld({
+      seed: SEED,
+      scenario,
+      clientOrigin: origin,
+      ...(scratch === undefined
+        ? {}
+        : {
+            pack: await privateGamePack(path.join(scratch, "pack")),
+            env: { XDG_STATE_HOME: path.join(scratch, "state") },
+          }),
+    });
     const ready = await local.ready;
     expect(ready.scenario).toBe(scenario ?? null);
     process.env.CLOCKGROVE_WORLD_ORIGIN = ready.origin;
@@ -60,12 +81,30 @@ export async function withConsole(journey, { scenario } = {}) {
   } catch (error) {
     await browser?.close();
     await server?.close();
-    await local.stop();
+    await local?.stop();
+    await removeScratch();
     throw error;
   }
   await browser.close();
   await server.close();
-  expect(await local.stop()).toBe(0);
+  const code = await local.stop();
+  await removeScratch();
+  expect(code).toBe(0);
+}
+
+/**
+ * The console's text for a model cost total (`calls`, `unknownCalls` and `knownCostMicrousd`, each
+ * a number or a decimal string): "no model calls", the known cost in dollars, "unknown" when no
+ * call's cost is known, or the known cost as a lower bound with the count of calls of unknown cost.
+ */
+export function costText({ calls, unknownCalls, knownCostMicrousd }) {
+  const micro = BigInt(knownCostMicrousd);
+  const dollars = `$${micro / 1_000_000n}.${(micro % 1_000_000n).toString().padStart(6, "0")}`;
+  const unknown = BigInt(unknownCalls);
+  if (BigInt(calls) === 0n) return "no model calls";
+  if (unknown === 0n) return dollars;
+  if (unknown === BigInt(calls)) return "unknown";
+  return `at least ${dollars} (${unknown} call${unknown === 1n ? "" : "s"} of unknown cost)`;
 }
 
 /** Signs the console in with `token` and opens the world's first space. */

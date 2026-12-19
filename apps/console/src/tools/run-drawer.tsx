@@ -1,12 +1,7 @@
 import type { RunWalk } from "@clockgrove/client";
 import { useEffect, useState } from "react";
+import { runCost } from "../cost.js";
 import type { ConsoleSession } from "../session.js";
-
-function cost(steps: readonly { readonly costMicrousd: number | null }[]): string {
-  const known = steps.filter((step) => step.costMicrousd !== null);
-  if (known.length === 0) return "unknown";
-  return `$${(known.reduce((sum, step) => sum + (step.costMicrousd ?? 0), 0) / 1e6).toFixed(6)}`;
-}
 
 /** Run evidence for one turn, read through the authorized runs route; a refusal closes it. */
 export function RunDrawer({
@@ -68,7 +63,7 @@ export function RunDrawer({
               ? run.steps.filter((step) => step.kind === "tool_execution").length
               : run.steps.filter((step) => step.kind === "tool_proposal").length}
           </p>
-          <p>Cost: {cost(run.steps)}</p>
+          <p>Cost: {runCost(run.steps)}</p>
         </div>
       ))}
     </aside>

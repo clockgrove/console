@@ -15,6 +15,7 @@ import {
   WorldClient,
   type WorldDirectory,
 } from "@clockgrove/client";
+import type { CostTotal, Quantity } from "./cost.js";
 
 export interface InternalGrant {
   readonly capability: string;
@@ -74,6 +75,71 @@ function decodeActorGrants(body: unknown): ActorGrants | undefined {
       typeof value?.modelCallsReserved === "number" ? value.modelCallsReserved : 0,
     policyOwned: value?.policyOwned === true,
   };
+}
+
+export type CostTotalRead = CostTotal & { readonly lowerBound: boolean };
+export interface CostBreakdown {
+  readonly total: CostTotalRead;
+  readonly byActor: readonly (CostTotalRead & { readonly actorId: string | null })[];
+  readonly byFeature: readonly (CostTotalRead & { readonly feature: string })[];
+}
+
+const isQuantity = (value: unknown): value is Quantity =>
+  (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) ||
+  (typeof value === "string" && /^\d+$/.test(value));
+
+function decodeCostTotal(body: unknown): CostTotalRead | undefined {
+  const value = body as Record<string, unknown> | undefined;
+  if (
+    !isQuantity(value?.calls) ||
+    !isQuantity(value.knownCostMicrousd) ||
+    !isQuantity(value.unknownCalls) ||
+    typeof value.lowerBound !== "boolean"
+  )
+    return undefined;
+  return {
+    calls: value.calls,
+    knownCostMicrousd: value.knownCostMicrousd,
+    unknownCalls: value.unknownCalls,
+    lowerBound: value.lowerBound,
+  };
+}
+
+function decodeCostBreakdown(body: unknown): CostBreakdown | undefined {
+  const value = body as Record<string, unknown> | undefined;
+  const total = decodeCostTotal(value?.total);
+  if (!total || !Array.isArray(value?.byActor) || !Array.isArray(value.byFeature)) return undefined;
+  const byActor = value.byActor.map((item: Record<string, unknown>) => {
+    const read = decodeCostTotal(item);
+    const actorId = item?.actorId;
+    return read && (actorId === null || typeof actorId === "string")
+      ? { ...read, actorId }
+      : undefined;
+  });
+  const byFeature = value.byFeature.map((item: Record<string, unknown>) => {
+    const read = decodeCostTotal(item);
+    return read && typeof item?.feature === "string"
+      ? { ...read, feature: item.feature }
+      : undefined;
+  });
+  if (byActor.includes(undefined) || byFeature.includes(undefined)) return undefined;
+  return {
+    total,
+    byActor: byActor.filter((item) => item !== undefined),
+    byFeature: byFeature.filter((item) => item !== undefined),
+  };
+}
+
+function decodeDailyCosts(body: unknown): (CostBreakdown & { readonly day: string })[] | undefined {
+  const days = (body as { days?: unknown } | undefined)?.days;
+  if (!Array.isArray(days)) return undefined;
+  const decoded = days.map((item: Record<string, unknown>) => {
+    const breakdown = decodeCostBreakdown(item);
+    return breakdown && typeof item?.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(item.day)
+      ? { ...breakdown, day: item.day }
+      : undefined;
+  });
+  return decoded.includes(undefined) ? undefined : decoded.filter((item) => item !== undefined);
 }
 
 /** The runtime's journal window (`/v1/runtime/journal`), as the world debugger reads it. */
@@ -146,14 +212,26 @@ export class ConsoleSession {
    * cookies. A 401 signs the owner out as the client package's `unauthorized` does, except
    * `issuer-unavailable`: the token's issuer is down, the token is not refused.
    */
-  private async post(path: string, body: object): Promise<Response> {
+  private post(path: string, body: object): Promise<Response> {
+    return this.send(path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  }
+  private get(path: string): Promise<Response> {
+    return this.send(path, { method: "GET" });
+  }
+  private async send(
+    path: string,
+    init: { method: string; headers?: Record<string, string>; body?: string },
+  ): Promise<Response> {
     const token = await this.credential();
     const response = await fetch(new URL(path, this.origin), {
-      method: "POST",
+      ...init,
       cache: "no-store",
       credentials: "omit",
-      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-      body: JSON.stringify(body),
+      headers: { authorization: `Bearer ${token}`, ...init.headers },
     });
     if (response.status === 401) {
       const answer = (await response
@@ -285,6 +363,50 @@ export class ConsoleSession {
   /** One page of the space's usage feed, oldest first after `after`. */
   readUsage(after?: string): Promise<UsagePage | Refused> {
     return this.world.readUsage(this.access(), after);
+  }
+  /** The space's model costs over `[fromMs, toMs)`, in Unix ms, by inhabitant and feature. */
+  readWorldCosts(fromMs: number, toMs: number): Promise<CostBreakdown | Refused> {
+    return this.costRead(
+      () => this.post("/v1/runtime/model-costs/query", this.costQuery(fromMs, toMs, "world")),
+      decodeCostBreakdown,
+    );
+  }
+  /** The space's model costs per populated UTC day over `[fromMs, toMs)`, oldest first. */
+  readDailyCosts(
+    fromMs: number,
+    toMs: number,
+  ): Promise<readonly (CostBreakdown & { readonly day: string })[] | Refused> {
+    return this.costRead(
+      () => this.post("/v1/runtime/model-costs/query", this.costQuery(fromMs, toMs, "day")),
+      decodeDailyCosts,
+    );
+  }
+  /** One private game's model costs; only its owner may read them. */
+  readGameCosts(gameId: string): Promise<CostBreakdown | Refused> {
+    return this.costRead(
+      () => this.get(`/v1/private-games/${encodeURIComponent(gameId)}/costs`),
+      decodeCostBreakdown,
+    );
+  }
+  private costQuery(fromMs: number, toMs: number, groupBy: "world" | "day") {
+    return { version: 1, ...this.scope, fromMs, toMs, groupBy };
+  }
+  private async costRead<T>(
+    request: () => Promise<Response>,
+    decode: (body: unknown) => T | undefined,
+  ): Promise<T | Refused> {
+    let response: Response;
+    try {
+      response = await request();
+    } catch {
+      return { refused: "runtime unavailable" };
+    }
+    const json: unknown = await response.json().catch(() => undefined);
+    if (response.status !== 200) {
+      const error = (json as { error?: unknown } | undefined)?.error;
+      return { refused: typeof error === "string" ? error : `status ${response.status}` };
+    }
+    return decode(json) ?? { refused: "malformed answer" };
   }
   /** Undefined when the server withheld grants: the person is not an operator. */
   async actorGrants(actorId: ObjectId): Promise<ActorGrants | undefined | Refused> {
