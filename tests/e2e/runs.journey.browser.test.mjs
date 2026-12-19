@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { openWorld, withConsole } from "./world.mjs";
+import { costText, openWorld, withConsole } from "./world.mjs";
 
 const ACTOR = "fixture.keeper";
 /** The `runs` scenario's turn: the keeper offers water, and the closed world refuses the command. */
@@ -36,11 +36,18 @@ it("shows the runs scenario's recorded steps in the run drawer and the debugger,
       ]);
       const { runId } = run;
       const count = (kind) => run.steps.filter((step) => step.kind === kind).length;
-      const priced = run.steps.filter((step) => step.costMicrousd !== null);
-      const cost =
-        priced.length === 0
-          ? "unknown"
-          : `$${(priced.reduce((sum, step) => sum + step.costMicrousd, 0) / 1e6).toFixed(6)}`;
+      // A step is priced when it carries a cost or is a model attempt or a tool execution.
+      const priced = run.steps.filter(
+        (step) =>
+          step.costMicrousd !== null ||
+          step.kind === "model_attempt" ||
+          step.kind === "tool_execution",
+      );
+      const cost = costText({
+        calls: priced.length,
+        unknownCalls: priced.filter((step) => step.costMicrousd === null).length,
+        knownCostMicrousd: priced.reduce((sum, step) => sum + BigInt(step.costMicrousd ?? 0), 0n),
+      });
       const head = (step) =>
         [step.kind, step.status, step.model, step.tool, step.outcomeCode].filter(
           (part) => part !== null,
