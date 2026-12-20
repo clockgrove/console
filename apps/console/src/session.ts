@@ -154,6 +154,7 @@ function decodeDailyCosts(body: unknown): (CostBreakdown & { readonly day: strin
 export interface TalkCall {
   readonly callId: string;
   readonly alias: string | null;
+  readonly traceId: string | null;
 }
 /** A recorded decision call; `text` is `redacted` when this owner may not read it. */
 export interface DecisionCall {
@@ -203,7 +204,13 @@ function decodeCalls(body: unknown): unknown[] | undefined {
 function decodeTalkCalls(body: unknown): TalkCall[] | undefined {
   return decodeCalls(body)?.flatMap((item) =>
     isRecord(item) && item.feature === "talk" && typeof item.callId === "string"
-      ? [{ callId: item.callId, alias: stringOrNull(item.alias) }]
+      ? [
+          {
+            callId: item.callId,
+            alias: stringOrNull(item.alias),
+            traceId: stringOrNull(item.traceId),
+          },
+        ]
       : [],
   );
 }
@@ -522,21 +529,29 @@ export class ConsoleSession {
   ): Promise<
     { readonly talk: readonly TalkCall[]; readonly decisions: readonly DecisionCall[] } | Refused
   > {
-    const search = (feature?: "decision") =>
+    const search = (filter: { runId: string } | { traceId: string }, feature?: "decision") =>
       this.post("/v1/runtime/model-calls/search", {
         version: 1,
         ...this.scope,
-        runId,
+        ...filter,
         limit: 20,
         ...(feature ? { feature } : {}),
       });
-    const [talk, decisions] = await Promise.all([
-      this.costRead(() => search(), decodeTalkCalls),
-      this.costRead(() => search("decision"), decodeDecisionCalls),
-    ]);
+    const talk = await this.costRead(() => search({ runId }), decodeTalkCalls);
     if ("refused" in talk) return talk;
-    if ("refused" in decisions) return decisions;
-    return { talk, decisions };
+    // A turn's decisions carry its run, or at least the trace its Talk calls share.
+    const traces = [...new Set(talk.flatMap((call) => (call.traceId ? [call.traceId] : [])))];
+    const found = await Promise.all(
+      [{ runId }, ...traces.map((traceId) => ({ traceId }))].map((filter) =>
+        this.costRead(() => search(filter, "decision"), decodeDecisionCalls),
+      ),
+    );
+    const refused = found.find((page) => "refused" in page);
+    if (refused && "refused" in refused) return refused;
+    const decisions = new Map<string, DecisionCall>();
+    for (const page of found)
+      if (!("refused" in page)) for (const call of page) decisions.set(call.callId, call);
+    return { talk, decisions: [...decisions.values()] };
   }
   /** Runs a recorded call `count` times again; a budget refusal or unavailable engine is its code. */
   async rerunModelCall(request: RerunRequest): Promise<RerunResult | Refused> {
