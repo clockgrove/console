@@ -35,13 +35,16 @@ corepack enable
 pnpm install --frozen-lockfile --ignore-scripts      # the console, the engine's SDK (@clockgrove/client) and its world command (clockgrove), from npm
 ```
 
-The install alone is enough for `pnpm check`, `pnpm test` and `pnpm build`. Starting a local world, by `pnpm dev` and the browser journeys, also needs PostgreSQL and pgvector; on Debian or Ubuntu, from the PostgreSQL apt repository:
+The install alone is enough for `pnpm check`, `pnpm test` and `pnpm build`. Starting a local world, by `pnpm dev` and the browser journeys, also needs what the `clockgrove` package's README asks of `world dev`: PostgreSQL 18 with pgvector 0.8.6 or later in the 0.8 series on `PATH`. The PostgreSQL apt repository's pgvector package is now 1.x, which the world command refuses, so on Debian or Ubuntu install PostgreSQL 18 from that repository and build pgvector 0.8.7 from its tag, as pgvector's README installs it on Linux:
 
 ```bash
 sudo apt-get update
 sudo apt-get install -y postgresql-common
 sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-sudo apt-get install -y postgresql-18 postgresql-18-pgvector
+sudo apt-get install -y postgresql-18 postgresql-server-dev-18 build-essential
+git clone --depth 1 --branch v0.8.7 https://github.com/pgvector/pgvector.git "${TMPDIR:-/tmp}/pgvector"
+make -C "${TMPDIR:-/tmp}/pgvector" PG_CONFIG=/usr/lib/postgresql/18/bin/pg_config
+sudo make -C "${TMPDIR:-/tmp}/pgvector" install PG_CONFIG=/usr/lib/postgresql/18/bin/pg_config
 export PATH="/usr/lib/postgresql/18/bin:$PATH"
 ```
 
