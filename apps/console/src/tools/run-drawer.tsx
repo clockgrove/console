@@ -68,7 +68,10 @@ export function RunDrawer({
   );
 }
 
-/** One run's Talk and decision calls, each with "Run again" where this owner may read its text. */
+/**
+ * One run's Talk and decision calls. Only a decision whose text this owner may read offers "Run again":
+ * the search answer carries no text rights for a Talk call.
+ */
 function RunModelCalls({
   session,
   runId,
@@ -100,12 +103,7 @@ function RunModelCalls({
           {calls.talk.map((call) => (
             <section key={call.callId} aria-label={`Talk call ${call.callId}`}>
               <p>Talk call alias: {call.alias ?? "unknown"}</p>
-              <RerunPanel
-                session={session}
-                feature="talk"
-                callId={call.callId}
-                alias={call.alias}
-              />
+              {/* The search states no text rights for a Talk call, so it gets no "Run again". */}
             </section>
           ))}
           {calls.decisions.map((call) => (
