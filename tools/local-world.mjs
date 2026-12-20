@@ -1,19 +1,27 @@
-// A local world from the pinned engine's world command (`.clockgrove/scripts/dev-world.mjs`,
-// clockgrove/clockgrove#666; its runbook is docs/runbooks/development.md, "Local world"). The command
-// is run with node directly, not through pnpm, so its stdout carries the ready line alone and a
-// SIGTERM reaches it. Used by `pnpm dev` (scripts/dev.mjs) and the browser journeys.
+// A local world from the published `clockgrove` package's world command (`clockgrove world dev`; its
+// README's "Run a local world" and "Test a client against the reference world"), at the version
+// package.json pins. The command is run with node on the package's bin directly, not through pnpm or
+// npx, so its stdout carries the ready line alone and a SIGTERM reaches it. Used by `pnpm dev`
+// (scripts/dev.mjs) and the browser journeys.
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
+import { readFileSync } from "node:fs";
 import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-export const WORLD_COMMAND = path.join(root, ".clockgrove/scripts/dev-world.mjs");
-/** The pinned engine's default pack, the one the world command starts without `--pack`. */
-export const DEFAULT_PACK = path.join(root, ".clockgrove/worlds/fixture/reference");
+const packageJson = createRequire(import.meta.url).resolve("clockgrove/package.json");
+const packageDir = path.dirname(packageJson);
+export const WORLD_COMMAND = path.join(
+  packageDir,
+  JSON.parse(readFileSync(packageJson, "utf8")).bin.clockgrove,
+);
+/** The package's bundled reference pack, the one the world starts with `--example reference`. */
+export const DEFAULT_PACK = path.join(packageDir, "examples/reference");
 
 /** A loopback port free now, for a server that must be named before it listens (the console). */
 export async function freePort() {
@@ -27,32 +35,28 @@ export async function freePort() {
 
 /**
  * Starts a world on a free loopback port, in the pack's named `scenario` when one is given
- * (docs/runbooks/runtime.md, "Local world scenarios"), letting the browser page served from
+ * (the package README's "Test a client against the reference world"), letting the browser page served from
  * `clientOrigin` read its answers (`--client-origin`; the console runs on its own origin). `ready` resolves with its ready line, parsed
  * (origin, scene, scope, spaces, pack, seed, scenario, owner, player and mcp), and rejects when the world exits first or
- * prints something else. `pack` names a pack directory other than the engine's default (`--pack`),
+ * prints something else. `pack` names a pack directory other than the bundled reference pack
+ * (`--pack`; without it the world runs `--example reference`),
  * and `env` adds to or overrides this process's environment for the world. `stop()` sends SIGTERM, at any time, and resolves with the command's exit
  * code; `exited` resolves with it however the world ends. The world's progress and logs go to this
  * process's stderr.
  */
-export function startWorld({
-  seed,
-  scenario,
-  clientOrigin,
-  pack,
-  env,
-  command = WORLD_COMMAND,
-} = {}) {
+export function startWorld({ seed, scenario, clientOrigin, pack, env } = {}) {
   const world = spawn(
     process.execPath,
     [
-      command,
+      WORLD_COMMAND,
+      "world",
+      "dev",
       "--port",
       "0",
       ...(seed === undefined ? [] : ["--seed", seed]),
       ...(scenario === undefined ? [] : ["--scenario", scenario]),
       ...(clientOrigin === undefined ? [] : ["--client-origin", clientOrigin]),
-      ...(pack === undefined ? [] : ["--pack", pack]),
+      ...(pack === undefined ? ["--example", "reference"] : ["--pack", pack]),
     ],
     { cwd: root, env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "inherit"] },
   );
@@ -112,10 +116,10 @@ export function encodeResource(value) {
 }
 
 /**
- * Writes to `target` a copy of the pack at `source` (the engine's default pack) that also declares
- * a visitor policy, so its world serves private games (`/v1/private-games`; the engine's
- * docs/protocols/private-games.md): one space, the pack's first, with no exits or entities. No
- * engine pack declares one, and only the world command's files are used, never an engine module, so
+ * Writes to `target` a copy of the pack at `source` (the bundled reference pack) that also declares
+ * a visitor policy, so its world serves private games (`/v1/private-games`): one space, the
+ * pack's first, with no exits or entities. The bundled pack declares none, and only the package's
+ * world command is used, never one of its modules, so
  * the policy is added here as pack data. Adding a policy leaves the seed projection hash, and so the
  * manifest's `expectedSeedProjectionHash`, unchanged.
  */
