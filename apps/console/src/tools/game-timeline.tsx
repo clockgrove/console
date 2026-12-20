@@ -1,6 +1,13 @@
-import type { PrivateGameEventWhy, PrivateGameJournal, PrivateGameList } from "@clockgrove/client";
+import type {
+  PrivateGameCall,
+  PrivateGameEventWhy,
+  PrivateGameJournal,
+  PrivateGameList,
+  PrivateGameModelCallRecord,
+  PrivateGamePrompt,
+} from "@clockgrove/client";
 import { useEffect, useState } from "react";
-import type { ConsoleSession, PrivateGameCall, PrivateGameModelCall } from "../session.js";
+import type { ConsoleSession } from "../session.js";
 import { Drawer } from "./run-drawer.js";
 
 type Refused = { readonly refused: string };
@@ -22,7 +29,7 @@ export type TimelineRow =
       readonly kind: "model-call";
       readonly call: PrivateGameCall;
       readonly index: number;
-      readonly modelCall: PrivateGameModelCall;
+      readonly modelCall: PrivateGameModelCallRecord;
     };
 
 /** A micro-USD total as dollars, a lower bound when some calls have no known cost. */
@@ -125,7 +132,7 @@ export function timelineRows(
   return rows;
 }
 
-const costPart = (modelCall: PrivateGameModelCall) =>
+const costPart = (modelCall: PrivateGameModelCallRecord) =>
   modelCall.costUsd === null ? "unknown" : `$${modelCall.costUsd.toFixed(6)}`;
 
 function whyText(position: number, why: PrivateGameEventWhy | Refused): string {
@@ -193,10 +200,10 @@ async function readTimeline(session: ConsoleSession, gameId: string): Promise<Ti
   for (let page = 0; page < CALL_PAGES; page += 1) {
     const read = await session.readPrivateGameCalls(gameId, after, CALL_PAGE);
     if ("refused" in read) return read;
-    calls.push(...read);
-    if (read.length < CALL_PAGE)
+    calls.push(...read.calls);
+    if (read.calls.length < CALL_PAGE)
       return { rows: timelineRows(journal.journal, calls, true), complete: true };
-    after = (read[read.length - 1] as PrivateGameCall).sequence;
+    after = (read.calls[read.calls.length - 1] as PrivateGameCall).sequence;
   }
   return { rows: timelineRows(journal.journal, calls, false), complete: false };
 }
@@ -249,7 +256,7 @@ function GameTimeline({
                   </li>
                 );
               if (row.kind === "model-call") {
-                const name = `Model call ${row.call.sequence}.${row.index}`;
+                const name = `Model call ${row.modelCall.callId}`;
                 const model = row.modelCall;
                 return (
                   <li key={`model-${row.call.sequence}-${row.index}`} data-row-kind="model-call">
@@ -281,26 +288,58 @@ function GameTimeline({
           </ol>
         </>
       )}
-      {drawer !== undefined && <ModelCallDrawer {...drawer} onClose={() => setDrawer(undefined)} />}
+      {drawer !== undefined && (
+        <ModelCallDrawer
+          key={`${drawer.call.sequence}.${drawer.index}`}
+          session={session}
+          gameId={gameId}
+          {...drawer}
+          onClose={() => setDrawer(undefined)}
+        />
+      )}
     </section>
   );
 }
 
+/** The prompt line of a model call's drawer: the engine's text, or its reason for withholding it. */
+export function promptText(prompt: PrivateGamePrompt | Refused): string {
+  if ("refused" in prompt) return `Prompt refused: ${prompt.refused}`;
+  const run = prompt.runs[0];
+  const payload = run.prompt as NonNullable<typeof run.prompt>;
+  return payload.text === null
+    ? `Prompt (${payload.privacyClass}): withheld, your ceiling lacks ${run.withheldReason}`
+    : `Prompt (${payload.privacyClass}): ${payload.text}`;
+}
+
+/** A model call's recorded detail and, read on opening, its prompt or decision request. */
 function ModelCallDrawer({
+  session,
+  gameId,
   call,
   index,
   onClose,
 }: {
+  readonly session: ConsoleSession;
+  readonly gameId: string;
   readonly call: PrivateGameCall;
   readonly index: number;
   readonly onClose: () => void;
 }) {
-  const model = call.modelCalls[index - 1] as PrivateGameModelCall;
+  const model = call.modelCalls[index - 1] as PrivateGameModelCallRecord;
+  const [prompt, setPrompt] = useState<PrivateGamePrompt | Refused>();
+  useEffect(() => {
+    let live = true;
+    void session.inspectPrivateGamePrompt(gameId, model.callId).then((result) => {
+      if (live) setPrompt(result);
+    });
+    return () => {
+      live = false;
+    };
+  }, [session, gameId, model.callId]);
+  const run = prompt !== undefined && !("refused" in prompt) ? prompt.runs[0] : undefined;
   return (
     <Drawer label="Model call drawer" onClose={onClose}>
-      <p>
-        Model call {call.sequence}.{index}
-      </p>
+      <p>Model call {model.callId}</p>
       <p>Feature: {model.feature}</p>
       <p>Requested model: {model.requestedModel}</p>
       <p>Served model: {model.servedModel}</p>
@@ -313,11 +352,9 @@ function ModelCallDrawer({
       <p>
         Client call: {call.sequence} ({call.tool}, trace {call.traceId})
       </p>
-      <p>
-        {call.words === "redacted"
-          ? "Prompt: withheld (your ceiling lacks conversation)"
-          : "Prompt: not recorded (a private game's client sends no prompts)"}
-      </p>
+      {run !== undefined && <p>Run: {run.runId}</p>}
+      {run?.wordLength != null && <p>Player's words: {run.wordLength} characters</p>}
+      <p>{prompt === undefined ? "Prompt: reading…" : promptText(prompt)}</p>
     </Drawer>
   );
 }

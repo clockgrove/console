@@ -1,6 +1,9 @@
-import { decodePrivateGameJournal } from "@clockgrove/client";
+import {
+  decodePrivateGameJournal,
+  type PrivateGameCall,
+  type PrivateGameModelCallRecord,
+} from "@clockgrove/client";
 import { expect, it } from "vitest";
-import type { PrivateGameCall, PrivateGameModelCall } from "../src/session.js";
 import { callText, timelineRows } from "../src/tools/game-timeline.js";
 
 const { journal } = decodePrivateGameJournal({
@@ -15,7 +18,7 @@ const { journal } = decodePrivateGameJournal({
   refusals: [],
 });
 
-const model: PrivateGameModelCall = {
+const model: PrivateGameModelCallRecord = {
   feature: "words",
   requestedModel: "m",
   servedModel: "m",
@@ -24,12 +27,13 @@ const model: PrivateGameModelCall = {
   costUsd: 0.000042,
   latencyMs: 300,
   firstTextMs: null,
+  callId: "2.1",
 };
 const call = (
   sequence: number,
   outcome: string,
   journalPosition: number | null,
-  modelCalls: readonly PrivateGameModelCall[] = [],
+  modelCalls: readonly PrivateGameModelCallRecord[] = [],
 ): PrivateGameCall => ({
   sequence,
   tool: "act",
