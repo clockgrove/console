@@ -1,11 +1,19 @@
 import {
+  ApiRefusal,
   type BrowserScope,
+  ContractDecodeError,
   type CredentialProvider,
   decodeRunWalk,
   type EntitySelection,
   type EntitySelectionRequest,
   type EventId,
   type ObjectId,
+  type PrivateGameCalls,
+  PrivateGameClient,
+  type PrivateGameEventWhy,
+  type PrivateGameJournal,
+  type PrivateGameList,
+  type PrivateGamePrompt,
   type RecordedWhy,
   type RecordedWhyRequest,
   type Refused,
@@ -195,6 +203,7 @@ export function readDirectory(
  */
 export class ConsoleSession {
   private readonly world: WorldClient;
+  private readonly games: PrivateGameClient;
   constructor(
     private readonly origin: string,
     private readonly credential: CredentialProvider,
@@ -203,6 +212,7 @@ export class ConsoleSession {
     private readonly unauthorized: () => void = () => undefined,
   ) {
     this.world = new WorldClient(origin);
+    this.games = new PrivateGameClient(origin, (input, init) => this.exchange(input, init));
   }
   private access(): WorldAccess {
     return { credential: this.credential, scope: this.scope, unauthorized: this.unauthorized };
@@ -227,12 +237,14 @@ export class ConsoleSession {
     init: { method: string; headers?: Record<string, string>; body?: string },
   ): Promise<Response> {
     const token = await this.credential();
-    const response = await fetch(new URL(path, this.origin), {
+    return this.exchange(new URL(path, this.origin), {
       ...init,
-      cache: "no-store",
-      credentials: "omit",
       headers: { authorization: `Bearer ${token}`, ...init.headers },
     });
+  }
+  /** One request without cookies or cache; a refused credential signs the owner out. */
+  private async exchange(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+    const response = await fetch(input, { ...init, cache: "no-store", credentials: "omit" });
     if (response.status === 401) {
       const answer = (await response
         .clone()
@@ -387,6 +399,44 @@ export class ConsoleSession {
       () => this.get(`/v1/private-games/${encodeURIComponent(gameId)}/costs`),
       decodeCostBreakdown,
     );
+  }
+  /** One page of the world's retained private games, newest activity first. */
+  listPrivateGames(cursor?: string): Promise<PrivateGameList | Refused> {
+    return this.gameRead((token) =>
+      this.games.list(token, { ...(cursor === undefined ? {} : { cursor }), limit: 50 }),
+    );
+  }
+  /** One private game's whole journal and refusals; only its owner may read them. */
+  readPrivateGameJournal(gameId: string): Promise<PrivateGameJournal | Refused> {
+    return this.gameRead((token) => this.games.journal(gameId, token));
+  }
+  /** The journal event at `position` of one private game and the event that caused it. */
+  readPrivateGameWhy(gameId: string, position: number): Promise<PrivateGameEventWhy | Refused> {
+    return this.gameRead((token) => this.games.whyEvent(gameId, token, position));
+  }
+  /** One private game's client call records after sequence `after`, oldest first. */
+  readPrivateGameCalls(
+    gameId: string,
+    after: number,
+    limit: number,
+  ): Promise<PrivateGameCalls | Refused> {
+    return this.gameRead((token) => this.games.calls(gameId, token, { after, limit }));
+  }
+  /**
+   * One model call's prompt or decision request (`callId` such as `2.1`) in this space, under the
+   * owner's ceiling: the engine sends its text, or null with the reason it is withheld.
+   */
+  inspectPrivateGamePrompt(gameId: string, callId: string): Promise<PrivateGamePrompt | Refused> {
+    return this.gameRead((token) => this.games.inspectPrompt(this.scope, gameId, callId, token));
+  }
+  private async gameRead<T>(read: (token: string) => Promise<T>): Promise<T | Refused> {
+    try {
+      return await read(await this.credential());
+    } catch (error) {
+      if (error instanceof ApiRefusal) return { refused: error.reason ?? `status ${error.status}` };
+      if (error instanceof ContractDecodeError) return { refused: "malformed answer" };
+      return { refused: "runtime unavailable" };
+    }
   }
   private costQuery(fromMs: number, toMs: number, groupBy: "world" | "day") {
     return { version: 1, ...this.scope, fromMs, toMs, groupBy };
