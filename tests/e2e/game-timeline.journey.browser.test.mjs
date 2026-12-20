@@ -1,11 +1,10 @@
-import { PrivateGameClient } from "@clockgrove/client";
+import { PrivateGameClient, playPrivateGameTurn } from "@clockgrove/client";
 import { expect, it } from "vitest";
 import { openWorld, withConsole } from "./world.mjs";
 
 const NOTE = { app: "journey", version: "1" };
-const MODEL_CALL = {
-  feature: "parse",
-  requestedModel: "scripted",
+/** What the scripted model reports for each call. */
+const USAGE = {
   servedModel: "scripted-1",
   inputTokens: 12,
   outputTokens: 2,
@@ -13,6 +12,8 @@ const MODEL_CALL = {
   latencyMs: 15,
   firstTextMs: null,
 };
+const DECISION = { question: "What does the player do?", options: ["listen", "touch"] };
+const REFLECTION = "The keeper weighs what the player heard.";
 
 /** The UI contract's text for one journal entry. */
 function entryText(entry) {
@@ -61,6 +62,13 @@ function callText(call) {
   return `Call ${call.sequence} · ${call.tool} · ${app} · ${outcome} · ${answer} · ${time} · ${command}${position} · ${words}`;
 }
 
+/** The UI contract's prompt line for the engine's answer to one model call's prompt read. */
+function promptText({ runs: [run] }) {
+  return run.prompt.text === null
+    ? `Prompt (${run.prompt.privacyClass}): withheld, your ceiling lacks ${run.withheldReason}`
+    : `Prompt (${run.prompt.privacyClass}): ${run.prompt.text}`;
+}
+
 /**
  * The contract's row order for a complete call list: journal entries no call reaches, then each call,
  * the entries from its journal position to the next positioned call's, and its model calls.
@@ -92,82 +100,92 @@ it("shows a private game's client calls, journal and model calls as one timeline
   await withConsole(
     async ({ ready, origin, page }) => {
       const owner = ready.owner.credential;
-      // The player's client: every request carries the note set before it, and the engine answers
-      // with the call's sequence.
-      let note;
-      let sequence;
-      const noted = async (input, init = {}) => {
-        const headers = new Headers(init.headers);
-        if (note !== undefined)
-          headers.set(
-            "clockgrove-call",
-            Buffer.from(JSON.stringify(note), "utf8").toString("base64url"),
-          );
-        const response = await fetch(input, { ...init, headers });
-        sequence = response.headers.get("clockgrove-call-sequence");
-        return response;
-      };
-      const player = new PrivateGameClient(ready.origin, noted);
-      const say = (tool, words) => {
-        note = { tool, ...NOTE, words };
-      };
-      /** A protocol request the SDK does not wrap; anything but 200 fails the journey. */
-      const call = async (method, route, token, body) => {
-        const response = await noted(new URL(route, ready.origin), {
-          method,
-          headers: {
-            authorization: `Bearer ${token}`,
-            ...(body === undefined ? {} : { "content-type": "application/json" }),
-          },
-          body: body === undefined ? undefined : JSON.stringify(body),
-        });
-        expect(response.status, `${method} ${route}`).toBe(200);
-        return response.json();
-      };
+      // The player's client: each request carries its client-call note through the SDK.
+      const player = new PrivateGameClient(ready.origin);
+      const say = (tool, words) => ({ call: { tool, ...NOTE, words } });
 
-      say("start", "Begin");
-      const started = await player.start();
+      const started = await player.start(undefined, say("start", "Begin"));
       const { gameId } = started.answer;
       const guest = started.token;
-      const game = `/v1/private-games/${encodeURIComponent(gameId)}`;
 
-      say("listen", "Listen closely");
-      const began = Date.now();
-      const heard = await player.act(gameId, guest, { kind: "listen" });
-      expect(heard.refusal).toBeUndefined();
-      const listenSequence = Number(sequence);
-      note = undefined;
-      await call("POST", `${game}/calls/${listenSequence}/complete`, guest, {
-        answerBytes: Buffer.byteLength(JSON.stringify(heard), "utf8"),
-        elapsedMs: Date.now() - began,
-        modelCalls: [MODEL_CALL],
+      // A turn with two model calls: a decision the player's words lead to, and a reflection on
+      // what the game answered, kept as private cognition. The helper records what each was shown.
+      const turn = await playPrivateGameTurn({
+        origin: ready.origin,
+        gameId,
+        token: guest,
+        note: { tool: "listen", ...NOTE, words: "Listen closely" },
+        async decide(model) {
+          const kind = await model({
+            feature: "decision",
+            requestedModel: "scripted",
+            privacyClass: "conversation",
+            request: DECISION,
+            execute: async () => ({ ...USAGE, value: "listen" }),
+          });
+          return { kind };
+        },
+        answer: (_answer, model) =>
+          model({
+            feature: "reflect",
+            requestedModel: "scripted",
+            privacyClass: "private_cognition",
+            request: REFLECTION,
+            execute: async (text) => ({ ...USAGE, value: text }),
+          }),
       });
+      expect(turn.answer.refusal).toBeUndefined();
 
-      say("say", "Dance a jig");
-      const misunderstood = await call("POST", `${game}/calls`, guest, {});
+      const misunderstood = await player.recordCall(gameId, guest, {
+        tool: "say",
+        ...NOTE,
+        words: "Dance a jig",
+      });
       expect(misunderstood).toEqual({ sequence: expect.any(Number) });
 
-      say("walk", "Go north");
-      const walked = await player.act(gameId, guest, { kind: "move", exit: "north" });
+      const walked = await player.act(
+        gameId,
+        guest,
+        { kind: "move", exit: "north" },
+        say("walk", "Go north"),
+      );
       expect(walked.refusal?.code).toBe("no-exit");
-      const moveSequence = Number(sequence);
+      const moveSequence = walked.callSequence;
+      expect(moveSequence).toEqual(expect.any(Number));
 
-      say("touch", "Touch the wall");
-      expect((await player.act(gameId, guest, { kind: "touch" })).refusal).toBeUndefined();
-      note = undefined;
+      const touched = await player.act(
+        gameId,
+        guest,
+        { kind: "touch" },
+        say("touch", "Touch the wall"),
+      );
+      expect(touched.refusal).toBeUndefined();
 
       // The engine's truth, read with the owner's credential (owner reads record no calls).
       const inspector = new PrivateGameClient(ready.origin);
       const { journal } = await inspector.journal(gameId, owner);
-      const { calls } = await call("GET", `${game}/calls?after=0&limit=100`, owner);
+      const { calls } = await inspector.calls(gameId, owner, { after: 0, limit: 100 });
       expect(calls.map((item) => item.tool)).toEqual(["start", "listen", "say", "walk", "touch"]);
-      const listenCall = calls.find((item) => item.sequence === listenSequence);
+      const listenCall = calls.find((item) => item.tool === "listen");
+      const listenSequence = listenCall.sequence;
       const jigCall = calls.find((item) => item.sequence === misunderstood.sequence);
       const moveCall = calls.find((item) => item.sequence === moveSequence);
       expect(jigCall.outcome).toBe("not-understood");
       expect(moveCall).toMatchObject({ outcome: "no-exit", journalPosition: null });
       expect(moveCall.rule).not.toBeNull();
-      expect(listenCall.modelCalls).toHaveLength(1);
+      expect(listenCall.modelCalls.map((model) => [model.callId, model.feature])).toEqual([
+        [`${listenSequence}.1`, "decision"],
+        [`${listenSequence}.2`, "reflect"],
+      ]);
+      // What each model call was shown, as the engine answers the owner.
+      const prompts = await Promise.all(
+        listenCall.modelCalls.map((model) =>
+          inspector.inspectPrompt(ready.scope, gameId, model.callId, owner),
+        ),
+      );
+      const [decisionPrompt] = prompts;
+      expect(decisionPrompt.runs[0].prompt.privacyClass).toBe("conversation");
+      expect(prompts[1].runs[0].prompt.privacyClass).toBe("private_cognition");
       const listenPosition = listenCall.journalPosition;
       expect(journal[listenPosition - 1]).toMatchObject({
         kind: "action",
@@ -222,9 +240,13 @@ it("shows a private game's client calls, journal and model calls as one timeline
       expect(textOf(moveCall), ceiling).toContain(
         redacted ? "words withheld (8 characters)" : 'words "Go north"',
       );
-      const modelRow = rows.and(page.locator('[data-row-kind="model-call"]'));
-      expect(await modelRow.textContent()).toContain(
-        `Model call ${listenSequence}.1 · parse · scripted-1 · 12 in / 2 out tokens · cost $0.000025 · 15 ms`,
+      const modelRows = rows.and(page.locator('[data-row-kind="model-call"]'));
+      expect(await modelRows.allTextContents()).toEqual(
+        listenCall.modelCalls.map((model) =>
+          expect.stringContaining(
+            `Model call ${model.callId} · ${model.feature} · scripted-1 · 12 in / 2 out tokens · cost $0.000025 · 15 ms`,
+          ),
+        ),
       );
 
       // Why, from the listen command's row.
@@ -246,14 +268,19 @@ it("shows a private game's client calls, journal and model calls as one timeline
         )
         .waitFor();
 
-      // The model call's detail, from its own row.
-      await modelRow
+      // Each model call's detail, from its own row: the decision's request in the drawer, and the
+      // reflection shown or marked withheld as the engine answers under the owner's ceiling.
+      const drawer = page.getByRole("complementary", { name: "Model call drawer", exact: true });
+      const decisionText = promptText(decisionPrompt);
+      if (decisionPrompt.runs[0].prompt.text !== null)
+        expect(decisionText).toBe(`Prompt (conversation): ${JSON.stringify(DECISION)}`);
+      await modelRows
+        .nth(0)
         .getByRole("button", { name: `Model call ${listenSequence}.1 details`, exact: true })
         .click();
-      const drawer = page.getByRole("complementary", { name: "Model call drawer", exact: true });
       for (const line of [
         `Model call ${listenSequence}.1`,
-        "Feature: parse",
+        "Feature: decision",
         "Requested model: scripted",
         "Served model: scripted-1",
         "Tokens: 12 in / 2 out",
@@ -261,11 +288,17 @@ it("shows a private game's client calls, journal and model calls as one timeline
         "Latency: 15 ms",
         "First text: not reported",
         `Client call: ${listenSequence} (listen, trace ${listenCall.traceId})`,
-        redacted
-          ? "Prompt: withheld (your ceiling lacks conversation)"
-          : "Prompt: not recorded (a private game's client sends no prompts)",
+        `Run: ${decisionPrompt.runs[0].runId}`,
+        decisionText,
       ])
         await drawer.getByText(line, { exact: true }).waitFor();
+      if (redacted) expect(decisionPrompt.runs[0].withheldReason, ceiling).toBe("conversation");
+      await modelRows
+        .nth(1)
+        .getByRole("button", { name: `Model call ${listenSequence}.2 details`, exact: true })
+        .click();
+      await drawer.getByText(`Model call ${listenSequence}.2`, { exact: true }).waitFor();
+      await drawer.getByText(promptText(prompts[1]), { exact: true }).waitFor();
       await drawer.getByRole("button", { name: "Close model call drawer", exact: true }).click();
       await drawer.waitFor({ state: "detached" });
     },
