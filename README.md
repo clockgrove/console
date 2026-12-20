@@ -26,18 +26,24 @@ The engine has no UI. The console is one of its clients and uses only the engine
 
 ## Try it
 
-You need Linux, [Node.js 26.15.0](https://nodejs.org/) with Corepack, and, to run a world locally, PostgreSQL 18.6 with pgvector 0.8.7. [mise](https://mise.jdx.dev/) installs the right Node.js and pnpm from `mise.toml`, and the engine's toolchain script installs the rest on Ubuntu.
+You need Linux, [Node.js 26.15.0](https://nodejs.org/) with Corepack, and, to run a world locally, PostgreSQL 18 with pgvector 0.8 (0.8.6 or later) on `PATH`, as the `clockgrove` package asks. [mise](https://mise.jdx.dev/) installs the right Node.js and pnpm from `mise.toml`.
 
 ```bash
 git clone https://github.com/clockgrove/console.git
 cd console
 corepack enable
-pnpm install --frozen-lockfile --ignore-scripts      # the console and the engine's SDK, @clockgrove/client, from npm
-bash scripts/clockgrove.sh fetch                     # the engine, at the commit whose local world pnpm dev runs
-bash scripts/clockgrove.sh toolchain postgresql pgvector
+pnpm install --frozen-lockfile --ignore-scripts      # the console, the engine's SDK (@clockgrove/client) and its world command (clockgrove), from npm
 ```
 
-The install alone is enough for `pnpm check`, `pnpm test` and `pnpm build`. The engine checkout the fetch makes (`.clockgrove/`) is needed only to start a local world: by `pnpm dev` and the browser journeys.
+The install alone is enough for `pnpm check`, `pnpm test` and `pnpm build`. Starting a local world, by `pnpm dev` and the browser journeys, also needs PostgreSQL and pgvector; on Debian or Ubuntu, from the PostgreSQL apt repository:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y postgresql-common
+sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+sudo apt-get install -y postgresql-18 postgresql-18-pgvector
+export PATH="/usr/lib/postgresql/18/bin:$PATH"
+```
 
 Then start a local world and the console in front of it:
 
@@ -45,7 +51,7 @@ Then start a local world and the console in front of it:
 pnpm dev
 ```
 
-`pnpm dev` runs the engine's world command (the engine's fixture world, in a disposable database) and serves the console from its own origin, `http://127.0.0.1:<port>`, which it names to the world with `--client-origin` so the browser may read the world's answers. It prints the address to open, the world's origin and the owner and player tokens the world's test issuer minted for this run; they are new every run. Paste the owner's `owner.credential` into the sign-in's Token field. Ctrl-C stops the console and the world and removes its database. Everything runs on your machine, with no account, API key or cloud resource.
+`pnpm dev` runs the `clockgrove` package's world command (`clockgrove world dev --example reference`: the package's reference world, in a disposable database) and serves the console from its own origin, `http://127.0.0.1:<port>`, which it names to the world with `--client-origin` so the browser may read the world's answers. It prints the address to open, the world's origin and the owner and player tokens the world's test issuer minted for this run; they are new every run. Paste the owner's `owner.credential` into the sign-in's Token field. Ctrl-C stops the console and the world and removes its database. Everything runs on your machine, with no account, API key or cloud resource.
 
 To use a world you started some other way, name its origin and `pnpm dev` starts no world of its own. It serves the console on `http://127.0.0.1:5173`, so start that world with `--client-origin http://127.0.0.1:5173`, and sign in with a token from an issuer the world trusts:
 
@@ -74,18 +80,16 @@ pnpm build   # apps/console/dist
 | [`apps/console/src/tools`](apps/console/src/tools) | The owner tools |
 | [`tests/e2e`](tests/e2e) | Browser journeys |
 | [`scripts/dev.mjs`](scripts/dev.mjs) | `pnpm dev` |
-| [`tools/local-world.mjs`](tools/local-world.mjs) | Runs the engine's world command and reads its ready line |
+| [`tools/local-world.mjs`](tools/local-world.mjs) | Runs the `clockgrove` package's world command and reads its ready line |
 | [`tools/boundaries.mjs`](tools/boundaries.mjs) | The import rule `pnpm check` enforces |
 
-The console builds against the engine's published SDK, `@clockgrove/client` at one exact version pinned in two manifests: [`apps/console/package.json`](apps/console/package.json) for the app and the root [`package.json`](package.json) for the browser journeys. It runs its local world from one engine commit, named in [`CLOCKGROVE_COMMIT`](CLOCKGROVE_COMMIT). To move the SDK, change its version in both manifests and `pnpm install`; to move the world, change the SHA and run `bash scripts/clockgrove.sh fetch` again; fix what the engine changed in the same pull request. [AGENTS.md](AGENTS.md) has the rules for human and agent contributors alike.
+The console builds against the engine's published SDK, `@clockgrove/client` at one exact version pinned in two manifests: [`apps/console/package.json`](apps/console/package.json) for the app and the root [`package.json`](package.json) for the browser journeys. It runs its local world with the engine's CLI, the `clockgrove` package, at one exact version in the root manifest beside its `wrangler` peer. To move the SDK or the world, change the exact versions (`@clockgrove/client` in both manifests, `clockgrove` and `wrangler` in the root) and `pnpm install`; fix what the engine changed in the same pull request. Dependabot proposes these updates. [AGENTS.md](AGENTS.md) has the rules for human and agent contributors alike.
 
 ### Browser journeys
 
-`tests/e2e` drives the console in headless Chromium against a local world: the run drawer and the world debugger (`--scenario runs`), internal grants (`--scenario grants`), approving one outside call and denying another (`--scenario approvals`) and the Capabilities screen against the world's fixture MCP servers. Each journey serves the console on its own origin, starts its world with the engine's world command naming that origin (`--client-origin`), in the named scenario where it needs one, signs in with the tokens it prints, reaches the world only through the protocol and stops it cleanly. They need the engine checkout, PostgreSQL with pgvector and the engine's pinned Chromium:
+`tests/e2e` drives the console in headless Chromium against a local world: the run drawer and the world debugger (`--scenario runs`), internal grants (`--scenario grants`), approving one outside call and denying another (`--scenario approvals`) and the Capabilities screen against the world's fixture MCP servers. Each journey serves the console on its own origin, starts its world with the `clockgrove` package's world command naming that origin (`--client-origin`), in the named scenario where it needs one, signs in with the tokens it prints, reaches the world only through the protocol and stops it cleanly. They need PostgreSQL with pgvector on `PATH` ([Try it](#try-it)) and the Chromium of the pinned `playwright`:
 
 ```bash
-bash scripts/clockgrove.sh fetch
-bash scripts/clockgrove.sh toolchain postgresql pgvector
 pnpm exec playwright install --with-deps chromium
 CI=true pnpm test:browser
 ```

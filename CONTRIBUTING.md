@@ -6,9 +6,9 @@ The console is licensed under the [MIT License](LICENSE). Contributions are acce
 
 ## Before you start
 
-- Set up a checkout with the [Try it](README.md#try-it) steps. `pnpm install` brings the engine's SDK from npm, which is all `pnpm check`, `pnpm test` and `pnpm build` need; `bash scripts/clockgrove.sh fetch` is needed only for `pnpm dev` and the browser journeys, which start a local world.
+- Set up a checkout with the [Try it](README.md#try-it) steps. `pnpm install` brings the engine's SDK and its world command from npm, which is all `pnpm check`, `pnpm test` and `pnpm build` need; `pnpm dev` and the browser journeys, which start a local world, also need PostgreSQL with pgvector on `PATH`.
 - Read [AGENTS.md](AGENTS.md) for the repository rules. They apply to human and agent contributors alike.
-- A change the engine must make first (a protocol route, a contract, a world the tests can start) is an issue on [clockgrove/clockgrove](https://github.com/clockgrove/clockgrove/issues). The console then moves `CLOCKGROVE_COMMIT` to the commit that has it.
+- A change the engine must make first (a protocol route, a contract, a world the tests can start) is an issue on [clockgrove/clockgrove](https://github.com/clockgrove/clockgrove/issues). The console then moves to the release that has it.
 
 ## Issues
 
