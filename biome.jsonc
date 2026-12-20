@@ -10,8 +10,7 @@
       "tools/**/*.{ts,mjs,json}",
       "scripts/**/*.mjs",
       "!!**/node_modules",
-      "!!**/dist",
-      "!!.clockgrove"
+      "!!**/dist"
     ]
   },
   "formatter": {
