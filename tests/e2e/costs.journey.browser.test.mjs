@@ -10,6 +10,8 @@ const MODEL_CALL = {
   outputTokens: 2,
   latencyMs: 15,
   firstTextMs: null,
+  // What the model was shown; the engine keeps it with each private-game model call.
+  input: { privacyClass: "private_cognition", text: "The keeper weighs the turn." },
 };
 
 it("shows the same model cost total for a private game, its day and its world in the debugger", async () => {

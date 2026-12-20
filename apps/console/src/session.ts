@@ -1,11 +1,19 @@
 import {
+  ApiRefusal,
   type BrowserScope,
+  ContractDecodeError,
   type CredentialProvider,
   decodeRunWalk,
   type EntitySelection,
   type EntitySelectionRequest,
   type EventId,
   type ObjectId,
+  type PrivateGameCalls,
+  PrivateGameClient,
+  type PrivateGameEventWhy,
+  type PrivateGameJournal,
+  type PrivateGameList,
+  type PrivateGamePrompt,
   type RecordedWhy,
   type RecordedWhyRequest,
   type Refused,
@@ -142,6 +150,129 @@ function decodeDailyCosts(body: unknown): (CostBreakdown & { readonly day: strin
   return decoded.includes(undefined) ? undefined : decoded.filter((item) => item !== undefined);
 }
 
+/** A recorded Talk call of one run; the search carries no text. */
+export interface TalkCall {
+  readonly callId: string;
+  readonly alias: string | null;
+  readonly traceId: string | null;
+}
+/** A recorded decision call; `text` is `redacted` when this owner may not read it. */
+export interface DecisionCall {
+  readonly callId: string;
+  readonly alias: string | null;
+  readonly model: string | null;
+  readonly label: string | null;
+  readonly confidence: number | null;
+  readonly text:
+    | "redacted"
+    | { readonly request: string; readonly answer: Record<string, unknown> | null };
+}
+export interface RerunRequest {
+  readonly feature: "talk" | "decision";
+  readonly callId: string;
+  readonly count: number;
+  readonly alias?: string;
+  readonly system?: string;
+}
+/** One model answer, recorded or re-run, with what it took. */
+export interface RerunOutcome {
+  readonly answer: Record<string, unknown> | null;
+  readonly model: string | null;
+  readonly inputTokens: number | null;
+  readonly outputTokens: number | null;
+  readonly costMicrousd: number | null;
+  readonly latencyMs: number | null;
+}
+export interface RerunResult {
+  readonly original: RerunOutcome;
+  readonly reruns: readonly RerunOutcome[];
+  /** Decisions only: how often each label came back, overall and per named question. */
+  readonly frequencies?: Readonly<Record<string, number>>;
+  readonly namedFrequencies?: Readonly<Record<string, Readonly<Record<string, number>>>>;
+}
+
+const stringOrNull = (value: unknown) => (typeof value === "string" ? value : null);
+const numberOrNull = (value: unknown) => (typeof value === "number" ? value : null);
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+function decodeCalls(body: unknown): unknown[] | undefined {
+  const calls = (body as { calls?: unknown } | undefined)?.calls;
+  return Array.isArray(calls) ? calls : undefined;
+}
+
+function decodeTalkCalls(body: unknown): TalkCall[] | undefined {
+  return decodeCalls(body)?.flatMap((item) =>
+    isRecord(item) && item.feature === "talk" && typeof item.callId === "string"
+      ? [
+          {
+            callId: item.callId,
+            alias: stringOrNull(item.alias),
+            traceId: stringOrNull(item.traceId),
+          },
+        ]
+      : [],
+  );
+}
+
+function decodeDecisionCalls(body: unknown): DecisionCall[] | undefined {
+  const calls = decodeCalls(body)?.map((item): DecisionCall | undefined => {
+    if (!isRecord(item) || typeof item.callId !== "string") return undefined;
+    const text = item.text;
+    if (text !== "redacted" && !(isRecord(text) && typeof text.request === "string"))
+      return undefined;
+    return {
+      callId: item.callId,
+      alias: stringOrNull(item.alias),
+      model: stringOrNull(item.model),
+      label: stringOrNull(item.label),
+      confidence: numberOrNull(item.confidence),
+      text:
+        text === "redacted"
+          ? "redacted"
+          : { request: text.request as string, answer: isRecord(text.answer) ? text.answer : null },
+    };
+  });
+  return calls?.includes(undefined) ? undefined : calls?.filter((item) => item !== undefined);
+}
+
+function decodeRerunOutcome(body: unknown): RerunOutcome | undefined {
+  if (!isRecord(body) || !isRecord(body.tokens)) return undefined;
+  return {
+    answer: isRecord(body.answer) ? body.answer : null,
+    model: stringOrNull(body.model),
+    inputTokens: numberOrNull(body.tokens.inputTokens),
+    outputTokens: numberOrNull(body.tokens.outputTokens),
+    costMicrousd: numberOrNull(body.costMicrousd),
+    latencyMs: numberOrNull(body.latencyMs),
+  };
+}
+
+const isCounts = (value: unknown): value is Record<string, number> =>
+  isRecord(value) && Object.values(value).every((count) => typeof count === "number");
+
+function decodeRerun(body: unknown): RerunResult | undefined {
+  if (!isRecord(body) || !Array.isArray(body.reruns)) return undefined;
+  const original = decodeRerunOutcome(body.original);
+  const reruns = body.reruns.map(decodeRerunOutcome);
+  if (!original || reruns.includes(undefined)) return undefined;
+  const { frequencies, namedFrequencies } = body;
+  if (frequencies !== undefined && !isCounts(frequencies)) return undefined;
+  if (
+    namedFrequencies !== undefined &&
+    !(isRecord(namedFrequencies) && Object.values(namedFrequencies).every(isCounts))
+  )
+    return undefined;
+  return {
+    original,
+    reruns: reruns.filter((item) => item !== undefined),
+    ...(frequencies === undefined ? {} : { frequencies }),
+    ...(namedFrequencies === undefined
+      ? {}
+      : { namedFrequencies: namedFrequencies as Record<string, Record<string, number>> }),
+  };
+}
+
 /** The runtime's journal window (`/v1/runtime/journal`), as the world debugger reads it. */
 export interface DebuggerJournalPage {
   readonly journalHead: string;
@@ -195,6 +326,7 @@ export function readDirectory(
  */
 export class ConsoleSession {
   private readonly world: WorldClient;
+  private readonly games: PrivateGameClient;
   constructor(
     private readonly origin: string,
     private readonly credential: CredentialProvider,
@@ -203,6 +335,7 @@ export class ConsoleSession {
     private readonly unauthorized: () => void = () => undefined,
   ) {
     this.world = new WorldClient(origin);
+    this.games = new PrivateGameClient(origin, (input, init) => this.exchange(input, init));
   }
   private access(): WorldAccess {
     return { credential: this.credential, scope: this.scope, unauthorized: this.unauthorized };
@@ -227,12 +360,14 @@ export class ConsoleSession {
     init: { method: string; headers?: Record<string, string>; body?: string },
   ): Promise<Response> {
     const token = await this.credential();
-    const response = await fetch(new URL(path, this.origin), {
+    return this.exchange(new URL(path, this.origin), {
       ...init,
-      cache: "no-store",
-      credentials: "omit",
       headers: { authorization: `Bearer ${token}`, ...init.headers },
     });
+  }
+  /** One request without cookies or cache; a refused credential signs the owner out. */
+  private async exchange(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+    const response = await fetch(input, { ...init, cache: "no-store", credentials: "omit" });
     if (response.status === 401) {
       const answer = (await response
         .clone()
@@ -387,6 +522,85 @@ export class ConsoleSession {
       () => this.get(`/v1/private-games/${encodeURIComponent(gameId)}/costs`),
       decodeCostBreakdown,
     );
+  }
+  /** One run's recorded Talk and decision calls; decision text only as far as this owner may read it. */
+  async searchModelCalls(
+    runId: string,
+  ): Promise<
+    { readonly talk: readonly TalkCall[]; readonly decisions: readonly DecisionCall[] } | Refused
+  > {
+    const search = (filter: { runId: string } | { traceId: string }, feature?: "decision") =>
+      this.post("/v1/runtime/model-calls/search", {
+        version: 1,
+        ...this.scope,
+        ...filter,
+        limit: 20,
+        ...(feature ? { feature } : {}),
+      });
+    const talk = await this.costRead(() => search({ runId }), decodeTalkCalls);
+    if ("refused" in talk) return talk;
+    // A turn's decisions carry its run, or at least the trace its Talk calls share.
+    const traces = [...new Set(talk.flatMap((call) => (call.traceId ? [call.traceId] : [])))];
+    const found = await Promise.all(
+      [{ runId }, ...traces.map((traceId) => ({ traceId }))].map((filter) =>
+        this.costRead(() => search(filter, "decision"), decodeDecisionCalls),
+      ),
+    );
+    const refused = found.find((page) => "refused" in page);
+    if (refused && "refused" in refused) return refused;
+    const decisions = new Map<string, DecisionCall>();
+    for (const page of found)
+      if (!("refused" in page)) for (const call of page) decisions.set(call.callId, call);
+    return { talk, decisions: [...decisions.values()] };
+  }
+  /** Runs a recorded call `count` times again; a budget refusal or unavailable engine is its code. */
+  async rerunModelCall(request: RerunRequest): Promise<RerunResult | Refused> {
+    const answer = await this.costRead(
+      () => this.post("/v1/runtime/model-calls/rerun", { version: 1, ...this.scope, ...request }),
+      (body) => body as { status?: unknown } | undefined,
+    );
+    if ("refused" in answer) return answer;
+    if (answer.status !== "ok")
+      return { refused: typeof answer.status === "string" ? answer.status : "malformed answer" };
+    return decodeRerun(answer) ?? { refused: "malformed answer" };
+  }
+  /** One page of the world's retained private games, newest activity first. */
+  listPrivateGames(cursor?: string): Promise<PrivateGameList | Refused> {
+    return this.gameRead((token) =>
+      this.games.list(token, { ...(cursor === undefined ? {} : { cursor }), limit: 50 }),
+    );
+  }
+  /** One private game's whole journal and refusals; only its owner may read them. */
+  readPrivateGameJournal(gameId: string): Promise<PrivateGameJournal | Refused> {
+    return this.gameRead((token) => this.games.journal(gameId, token));
+  }
+  /** The journal event at `position` of one private game and the event that caused it. */
+  readPrivateGameWhy(gameId: string, position: number): Promise<PrivateGameEventWhy | Refused> {
+    return this.gameRead((token) => this.games.whyEvent(gameId, token, position));
+  }
+  /** One private game's client call records after sequence `after`, oldest first. */
+  readPrivateGameCalls(
+    gameId: string,
+    after: number,
+    limit: number,
+  ): Promise<PrivateGameCalls | Refused> {
+    return this.gameRead((token) => this.games.calls(gameId, token, { after, limit }));
+  }
+  /**
+   * One model call's prompt or decision request (`callId` such as `2.1`) in this space, under the
+   * owner's ceiling: the engine sends its text, or null with the reason it is withheld.
+   */
+  inspectPrivateGamePrompt(gameId: string, callId: string): Promise<PrivateGamePrompt | Refused> {
+    return this.gameRead((token) => this.games.inspectPrompt(this.scope, gameId, callId, token));
+  }
+  private async gameRead<T>(read: (token: string) => Promise<T>): Promise<T | Refused> {
+    try {
+      return await read(await this.credential());
+    } catch (error) {
+      if (error instanceof ApiRefusal) return { refused: error.reason ?? `status ${error.status}` };
+      if (error instanceof ContractDecodeError) return { refused: "malformed answer" };
+      return { refused: "runtime unavailable" };
+    }
   }
   private costQuery(fromMs: number, toMs: number, groupBy: "world" | "day") {
     return { version: 1, ...this.scope, fromMs, toMs, groupBy };

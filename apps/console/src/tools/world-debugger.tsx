@@ -15,6 +15,7 @@ import { ApiRefusal } from "@clockgrove/client";
 import { useEffect, useState } from "react";
 import { costText, runCost } from "../cost.js";
 import type { ConsoleSession, CostBreakdown, DebuggerJournalPage } from "../session.js";
+import { DebuggerGames } from "./game-timeline.js";
 
 type Refused = { readonly refused: string };
 
@@ -134,6 +135,7 @@ export function WorldDebugger({
       <DebuggerRuns session={session} link={link} />
       <DebuggerUsage session={session} />
       <DebuggerCosts session={session} />
+      <DebuggerGames session={session} />
       <DebuggerActors session={session} scene={scene} link={link} />
     </details>
   );

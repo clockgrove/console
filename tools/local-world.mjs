@@ -40,17 +40,28 @@ export async function freePort() {
  * (origin, scene, scope, spaces, pack, seed, scenario, owner, player and mcp), and rejects when the world exits first or
  * prints something else. `pack` names a pack directory other than the bundled reference pack
  * (`--pack`; without it the world runs `--example reference`),
- * and `env` adds to or overrides this process's environment for the world. `stop()` sends SIGTERM, at any time, and resolves with the command's exit
+ * and `env` adds to or overrides this process's environment for the world. `command` is the world
+ * command's script, run with node (the pinned package's `clockgrove` bin by default); `args` go right
+ * after it, before the options above (its subcommand, `world dev` by default), and `cwd` is its
+ * working directory (this repository by default). `stop()` sends SIGTERM, at any time, and resolves with the command's exit
  * code; `exited` resolves with it however the world ends. The world's progress and logs go to this
  * process's stderr.
  */
-export function startWorld({ seed, scenario, clientOrigin, pack, env } = {}) {
+export function startWorld({
+  seed,
+  scenario,
+  clientOrigin,
+  pack,
+  env,
+  command = WORLD_COMMAND,
+  args = ["world", "dev"],
+  cwd = root,
+} = {}) {
   const world = spawn(
     process.execPath,
     [
-      WORLD_COMMAND,
-      "world",
-      "dev",
+      command,
+      ...args,
       "--port",
       "0",
       ...(seed === undefined ? [] : ["--seed", seed]),
@@ -58,7 +69,7 @@ export function startWorld({ seed, scenario, clientOrigin, pack, env } = {}) {
       ...(clientOrigin === undefined ? [] : ["--client-origin", clientOrigin]),
       ...(pack === undefined ? ["--example", "reference"] : ["--pack", pack]),
     ],
-    { cwd: root, env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "inherit"] },
+    { cwd, env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "inherit"] },
   );
   const exited = once(world, "exit").then(([code, signal]) => code ?? `signal ${signal}`);
   const stop = () => {

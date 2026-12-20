@@ -1,7 +1,8 @@
 import type { RunWalk } from "@clockgrove/client";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { runCost } from "../cost.js";
-import type { ConsoleSession } from "../session.js";
+import type { ConsoleSession, DecisionCall, TalkCall } from "../session.js";
+import { answerText, RerunPanel } from "./model-rerun.js";
 
 /** Run evidence for one turn, read through the authorized runs route; a refusal closes it. */
 export function RunDrawer({
@@ -34,11 +35,7 @@ export function RunDrawer({
     };
   }, [session, sessionId, inputMessageId, onRevoked, refresh]);
   return (
-    <aside aria-label="Run drawer">
-      <h3>Run drawer</h3>
-      <button type="button" onClick={onClose}>
-        Close run drawer
-      </button>
+    <Drawer label="Run drawer" onClose={onClose}>
       {walk?.runs.map((run) => (
         <div key={run.runId}>
           <p>Status: {run.status}</p>
@@ -64,8 +61,96 @@ export function RunDrawer({
               : run.steps.filter((step) => step.kind === "tool_proposal").length}
           </p>
           <p>Cost: {runCost(run.steps)}</p>
+          <RunModelCalls session={session} runId={run.runId} />
         </div>
       ))}
+    </Drawer>
+  );
+}
+
+/**
+ * One run's Talk and decision calls. Only a decision whose text this owner may read offers "Run again":
+ * the search answer carries no text rights for a Talk call.
+ */
+function RunModelCalls({
+  session,
+  runId,
+}: {
+  readonly session: ConsoleSession;
+  readonly runId: string;
+}) {
+  const [calls, setCalls] = useState<
+    | { readonly talk: readonly TalkCall[]; readonly decisions: readonly DecisionCall[] }
+    | { readonly refused: string }
+  >();
+  useEffect(() => {
+    let live = true;
+    void session.searchModelCalls(runId).then((result) => {
+      if (live) setCalls(result);
+    });
+    return () => {
+      live = false;
+    };
+  }, [session, runId]);
+  if (!calls) return null;
+  return (
+    <>
+      <h4>Model calls</h4>
+      {"refused" in calls ? (
+        <p role="status">Model calls refused: {calls.refused}</p>
+      ) : (
+        <>
+          {calls.talk.map((call) => (
+            <section key={call.callId} aria-label={`Talk call ${call.callId}`}>
+              <p>Talk call alias: {call.alias ?? "unknown"}</p>
+              {/* The search states no text rights for a Talk call, so it gets no "Run again". */}
+            </section>
+          ))}
+          {calls.decisions.map((call) => (
+            <section key={call.callId} aria-label={`Decision ${call.callId}`}>
+              <p>Decision alias: {call.alias ?? "unknown"}</p>
+              <p>Decision label: {call.label ?? "none"}</p>
+              <p>Decision confidence: {call.confidence ?? "unknown"}</p>
+              <p>Decision model: {call.model ?? "unknown"}</p>
+              {call.text === "redacted" ? (
+                <p>Decision text withheld.</p>
+              ) : (
+                <>
+                  <p>Decision request: {call.text.request}</p>
+                  <p>Decision answer: {answerText("decision", call.text.answer)}</p>
+                  <RerunPanel
+                    session={session}
+                    feature="decision"
+                    callId={call.callId}
+                    alias={call.alias}
+                  />
+                </>
+              )}
+            </section>
+          ))}
+        </>
+      )}
+    </>
+  );
+}
+
+/** The drawer shell: a labelled aside with its heading and close button. */
+export function Drawer({
+  label,
+  onClose,
+  children,
+}: {
+  readonly label: string;
+  readonly onClose: () => void;
+  readonly children?: ReactNode;
+}) {
+  return (
+    <aside aria-label={label}>
+      <h3>{label}</h3>
+      <button type="button" onClick={onClose}>
+        Close {label.charAt(0).toLowerCase() + label.slice(1)}
+      </button>
+      {children}
     </aside>
   );
 }
