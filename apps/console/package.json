@@ -11,7 +11,7 @@
     "test": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
-    "@clockgrove/client": "0.11.0",
+    "@clockgrove/client": "0.13.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

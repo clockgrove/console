@@ -1,4 +1,4 @@
-// `pnpm dev`: the pinned engine's local world (tools/local-world.mjs) and the console, served by Vite
+// `pnpm dev`: a local world from the published `clockgrove` package at its pinned version (tools/local-world.mjs) and the console, served by Vite
 // on its own origin with no proxy. The console's port is chosen first, so the world starts naming
 // that origin (`--client-origin`) and the browser may read its answers. Prints the address to open and
 // the world's per-run owner and player tokens for the console's sign-in. Ctrl-C (or SIGTERM, SIGHUP)
@@ -32,7 +32,7 @@ That world must let this origin read its answers: start it with --client-origin 
 } else await withLocalWorld();
 
 async function withLocalWorld() {
-  say("Starting the local world from the pinned engine (.clockgrove)…");
+  say("Starting the local world from the clockgrove package…");
   const port = await freePort();
   const world = startWorld({ clientOrigin: originOf(port) });
   let server;

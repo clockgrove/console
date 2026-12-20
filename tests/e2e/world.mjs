@@ -1,5 +1,5 @@
-// A console browser journey's world: a local world from the pinned engine's world command
-// (tools/local-world.mjs), the console served by Vite on its own origin, which the world names with
+// A console browser journey's world: a local world from the published `clockgrove` package's
+// world command at its pinned version (tools/local-world.mjs), the console served by Vite on its own origin, which the world names with
 // `--client-origin`, and a headless Chromium. A journey reaches the world only through the protocol,
 // with the ready line's owner or player token.
 import { mkdtemp, rm } from "node:fs/promises";
@@ -15,17 +15,17 @@ import { toolchain as installed, startToolchainWorld } from "../../tools/toolcha
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const app = path.join(root, "apps/console");
-/** Every journey's world starts from the fixture pack reseeded with this text, so runs repeat. */
+/** Every journey's world starts from the reference pack reseeded with this text, so runs repeat. */
 const SEED = "console-journeys";
 
 /**
  * Runs `journey({ ready, world, origin, page, talk })` against a new local world, started in the
- * fixture pack's named `scenario` when one is given (`--scenario`; the engine's runtime runbook,
- * "Local world scenarios", lists them). `ready` is the world command's ready line (`ready.owner` and
+ * reference pack's named `scenario` when one is given (`--scenario`; the clockgrove package's
+ * README, "Test a client against the reference world", names them). `ready` is the world command's ready line (`ready.owner` and
  * `ready.player` carry the tokens, `ready.mcp` the world's fixture MCP servers), `world` a
  * `WorldClient` on it and `origin` the console's own origin. `talk(token)` opens and sends a member's
  * Talk turns through @clockgrove/client, as a player client would. With `privateGames`, the world
- * runs a copy of the fixture pack that declares a visitor policy (`privateGamePack`), so it serves
+ * runs a copy of the reference pack that declares a visitor policy (`privateGamePack`), so it serves
  * private games (`/v1/private-games`), and keeps them in a temporary state directory
  * (`XDG_STATE_HOME`); both are removed once the world stops. With `toolchain`, the directory where
  * the published toolchain was installed (`inject("toolchain")`, tests/toolchain.setup.mjs), the

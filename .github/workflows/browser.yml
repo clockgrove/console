@@ -1,7 +1,7 @@
 name: Browser
 
 # The console's browser journeys in headless Chromium, each against a local world started by the
-# world command of the engine commit pinned in CLOCKGROVE_COMMIT. Too slow for every pull request, so
+# `clockgrove` package's world command at the version pinned in package.json. Too slow for every pull request, so
 # it runs nightly, on demand (`gh workflow run browser.yml --ref <branch>`) and on a pull request
 # labelled `browser`, again on each push while the label stays.
 on:
@@ -44,16 +44,18 @@ jobs:
       - name: Enable the committed pnpm
         run: corepack enable
 
-      - name: Fetch and install the pinned engine
-        run: bash scripts/clockgrove.sh fetch
-
       - name: Install the locked dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
 
-      # The pinned engine's toolchain script: PostgreSQL 18.6 and pgvector 0.8.7 for its world command.
-      # The engine no longer installs browser packages (clockgrove/clockgrove#702); Playwright installs Chromium's below.
+      # The clockgrove README: "For `world dev`, put PostgreSQL 18 with pgvector 0.8.6 or later in the
+      # 0.8 series on `PATH`." Both from the PostgreSQL apt repository; Playwright installs Chromium's packages below.
       - name: Install PostgreSQL and pgvector
-        run: bash scripts/clockgrove.sh toolchain postgresql pgvector
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-18 postgresql-18-pgvector
+          echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
 
       - name: Install the pinned Chromium and its system packages
         run: pnpm exec playwright install --with-deps chromium
