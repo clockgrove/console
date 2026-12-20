@@ -31,7 +31,10 @@ export async function freePort() {
  * `clientOrigin` read its answers (`--client-origin`; the console runs on its own origin). `ready` resolves with its ready line, parsed
  * (origin, scene, scope, spaces, pack, seed, scenario, owner, player and mcp), and rejects when the world exits first or
  * prints something else. `pack` names a pack directory other than the engine's default (`--pack`),
- * and `env` adds to or overrides this process's environment for the world. `stop()` sends SIGTERM, at any time, and resolves with the command's exit
+ * and `env` adds to or overrides this process's environment for the world. `command` is the world
+ * command's script, run with node (the pinned engine's dev-world.mjs by default); `args` go right
+ * after it, before the options above (a subcommand such as `world dev`), and `cwd` is its working
+ * directory (this repository by default). `stop()` sends SIGTERM, at any time, and resolves with the command's exit
  * code; `exited` resolves with it however the world ends. The world's progress and logs go to this
  * process's stderr.
  */
@@ -42,11 +45,14 @@ export function startWorld({
   pack,
   env,
   command = WORLD_COMMAND,
+  args = [],
+  cwd = root,
 } = {}) {
   const world = spawn(
     process.execPath,
     [
       command,
+      ...args,
       "--port",
       "0",
       ...(seed === undefined ? [] : ["--seed", seed]),
@@ -54,7 +60,7 @@ export function startWorld({
       ...(clientOrigin === undefined ? [] : ["--client-origin", clientOrigin]),
       ...(pack === undefined ? [] : ["--pack", pack]),
     ],
-    { cwd: root, env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "inherit"] },
+    { cwd, env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "inherit"] },
   );
   const exited = once(world, "exit").then(([code, signal]) => code ?? `signal ${signal}`);
   const stop = () => {
