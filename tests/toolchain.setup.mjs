@@ -1,6 +1,6 @@
 // The browser journeys' global setup: installs the published Clockgrove toolchain from npm, at
 // the pinned version, into a scratch directory (tools/toolchain-world.mjs) and provides that directory
-// as "toolchain". Installing takes minutes, so they run once per browser run, here, outside
+// as "toolchain". Installing takes minutes, so it runs once per browser run, here, outside
 // every test file's 60 s limit (tests/test-file-limit.mjs).
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
