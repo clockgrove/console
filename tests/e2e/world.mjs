@@ -11,6 +11,7 @@ import { chromium } from "playwright";
 import { createServer } from "vite";
 import { expect } from "vitest";
 import { freePort, privateGamePack, startWorld } from "../../tools/local-world.mjs";
+import { toolchain as installed, startToolchainWorld } from "../../tools/toolchain-world.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const app = path.join(root, "apps/console");
@@ -26,35 +27,45 @@ const SEED = "console-journeys";
  * Talk turns through @clockgrove/client, as a player client would. With `privateGames`, the world
  * runs a copy of the fixture pack that declares a visitor policy (`privateGamePack`), so it serves
  * private games (`/v1/private-games`), and keeps them in a temporary state directory
- * (`XDG_STATE_HOME`); both are removed once the world stops. The world is stopped with SIGTERM
- * afterwards and must exit 0.
+ * (`XDG_STATE_HOME`); both are removed once the world stops. With `toolchain`, the directory where
+ * the published toolchain was installed (`inject("toolchain")`, tests/toolchain.setup.mjs), the
+ * world is instead that install's `clockgrove world dev` (`startToolchainWorld`), running a private
+ * games copy of the installed package's example pack, both in a temporary directory outside this
+ * repository, and the console is served with no default world origin, so its sign-in names none.
+ * The world is stopped with SIGTERM afterwards and must exit 0.
  */
-export async function withConsole(journey, { scenario, privateGames = false } = {}) {
+export async function withConsole(journey, { scenario, privateGames = false, toolchain } = {}) {
   const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
-  const scratch = privateGames
-    ? await mkdtemp(path.join(os.tmpdir(), "console-private-games-"))
-    : undefined;
+  const scratch =
+    privateGames || toolchain !== undefined
+      ? await mkdtemp(path.join(os.tmpdir(), "console-private-games-"))
+      : undefined;
   const removeScratch = () =>
     scratch === undefined ? undefined : rm(scratch, { recursive: true, force: true });
   let local;
   let server;
   let browser;
   try {
-    local = startWorld({
+    const options = {
       seed: SEED,
       scenario,
       clientOrigin: origin,
       ...(scratch === undefined
         ? {}
         : {
-            pack: await privateGamePack(path.join(scratch, "pack")),
+            pack: await privateGamePack(
+              path.join(scratch, "pack"),
+              ...(toolchain === undefined ? [] : [installed(toolchain).example]),
+            ),
             env: { XDG_STATE_HOME: path.join(scratch, "state") },
           }),
-    });
+    };
+    local = toolchain === undefined ? startWorld(options) : startToolchainWorld(toolchain, options);
     const ready = await local.ready;
     expect(ready.scenario).toBe(scenario ?? null);
-    process.env.CLOCKGROVE_WORLD_ORIGIN = ready.origin;
+    if (toolchain === undefined) process.env.CLOCKGROVE_WORLD_ORIGIN = ready.origin;
+    else delete process.env.CLOCKGROVE_WORLD_ORIGIN;
     server = await createServer({
       root: app,
       configFile: path.join(app, "vite.config.ts"),
@@ -119,10 +130,13 @@ export function worldPath({ scope }) {
 }
 
 /**
- * Signs in on the console page already open, with `token` and the world origin the console was
- * served with (the field's default), and waits for the world's scene.
+ * Signs in on the console page already open, with `token` and `worldOrigin` typed into the World
+ * origin field, or without `worldOrigin` the origin the console was served with (the field's
+ * default), and waits for the world's scene.
  */
-export async function signIn(page, token) {
+export async function signIn(page, token, worldOrigin) {
+  if (worldOrigin !== undefined)
+    await page.getByLabel("World origin", { exact: true }).fill(worldOrigin);
   await page.getByLabel("Token", { exact: true }).fill(token);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.locator('[data-scene-status="ready"]').waitFor();

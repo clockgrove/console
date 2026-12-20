@@ -11,6 +11,8 @@ export default defineConfig({
     testTimeout: 60_000,
     hookTimeout: 30_000,
     expect: { poll: { timeout: 30_000 } },
+    // Installs the published toolchain once per run (tests/toolchain.setup.mjs).
+    globalSetup: [`${import.meta.dirname}/toolchain.setup.mjs`],
     setupFiles: [`${import.meta.dirname}/test-file-limit.mjs`],
     environment: "node",
     include: ["tests/e2e/**/*.journey.browser.test.mjs"],
