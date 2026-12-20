@@ -102,7 +102,7 @@ pnpm build   # apps/console/dist
 | [`tests/e2e`](tests/e2e) | Browser journeys |
 | [`scripts/dev.mjs`](scripts/dev.mjs) | `pnpm dev` |
 | [`tools/local-world.mjs`](tools/local-world.mjs) | Runs the `clockgrove` package's world command and reads its ready line |
-| [`tools/toolchain-world.mjs`](tools/toolchain-world.mjs) | Packs and installs the engine's `clockgrove` toolchain for the third-party journey |
+| [`tools/toolchain-world.mjs`](tools/toolchain-world.mjs) | Installs the pinned `clockgrove` toolchain from npm for the third-party journey |
 | [`tools/boundaries.mjs`](tools/boundaries.mjs) | The import rule `pnpm check` enforces |
 
 The console builds against the engine's published SDK, `@clockgrove/client` at one exact version pinned in two manifests: [`apps/console/package.json`](apps/console/package.json) for the app and the root [`package.json`](package.json) for the browser journeys. It runs its local world with the engine's CLI, the `clockgrove` package, at one exact version in the root manifest beside its `wrangler` peer. To move the SDK or the world, change the exact versions (`@clockgrove/client` in both manifests, `clockgrove` and `wrangler` in the root) and `pnpm install`; fix what the engine changed in the same pull request. Dependabot proposes these updates. [AGENTS.md](AGENTS.md) has the rules for human and agent contributors alike.
@@ -111,7 +111,7 @@ The console builds against the engine's published SDK, `@clockgrove/client` at o
 
 `tests/e2e` drives the console in headless Chromium against a local world: the run drawer and the world debugger (`--scenario runs`), re-running a recorded decision three times beside the original from the run drawer (`--scenario runs`), internal grants (`--scenario grants`), approving one outside call and denying another (`--scenario approvals`), the Capabilities screen against the world's fixture MCP servers and one private game's timeline of client calls, journal entries and model calls. Each journey serves the console on its own origin, starts its world with the `clockgrove` package's world command naming that origin (`--client-origin`), in the named scenario where it needs one, signs in with the tokens it prints, reaches the world only through the protocol and stops it cleanly.
 
-One journey is a third party's: it runs the engine's `clockgrove` toolchain from its npm tarball, installed into an empty directory, on a copy of the toolchain's example pack outside the repository. The console starts with no world origin; the journey types the world's origin and owner credential, plays a private game and opens its timeline in the world debugger. The browser run packs and installs the toolchain once, so it needs the npm registry for its `wrangler` peer.
+One journey is a third party's: it runs the engine's `clockgrove` toolchain, installed from npm at the version [`package.json`](package.json) pins into an empty directory, on a copy of the toolchain's example pack outside the repository. The console starts with no world origin; the journey types the world's origin and owner credential, plays a private game and opens its timeline in the world debugger. The browser run installs the toolchain once, so it needs the npm registry for it and its `wrangler` peer.
 
 The journeys need PostgreSQL with pgvector on `PATH` ([Try it](#try-it)) and the Chromium of the pinned `playwright`:
 

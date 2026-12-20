@@ -1,7 +1,6 @@
-// A local world from the published Clockgrove toolchain, as a third party runs one: the pinned
-// engine's `clockgrove` npm package is packed with its own release script
-// (packages/world-toolchain/release/pack.mjs), installed from that tarball into an empty project with
-// no engine checkout, beside the `wrangler` version it names as its peer, and started with
+// A local world from the published Clockgrove toolchain, as a third party runs one: the `clockgrove`
+// npm package, at the exact version the root package.json pins, is installed from the registry into
+// an empty project, beside the `wrangler` version it names as its peer, and started with
 // `clockgrove world dev` (the toolchain's docs/distribution.md, "Local play"). Used by the browser
 // journeys, through tests/toolchain.setup.mjs.
 import { execFile, execFileSync } from "node:child_process";
@@ -13,7 +12,6 @@ import { startWorld } from "./local-world.mjs";
 
 const run = promisify(execFile);
 const root = fileURLToPath(new URL("../", import.meta.url));
-const PACK_SCRIPT = path.join(root, ".clockgrove/packages/world-toolchain/release/pack.mjs");
 const TIMEOUT = 300_000;
 const MAX_BUFFER = 64 * 1024 * 1024;
 
@@ -44,15 +42,16 @@ export function toolchain(directory) {
 }
 
 /**
- * Packs the pinned engine's `clockgrove` package into `directory`/tarball and installs it, and the
- * `wrangler` version its `peerDependencies` name (from the registry), into a new empty project at
+ * Installs the `clockgrove` package at the version the root package.json pins, and the `wrangler`
+ * version its `peerDependencies` name, from the npm registry into a new empty project at
  * `directory`/project. `directory` must not exist yet. Resolves with `toolchain(directory)`.
  */
 export async function installToolchain(directory) {
+  const pins = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
+  const { clockgrove: pinned } = pins.devDependencies ?? {};
+  if (typeof pinned !== "string")
+    throw new Error("the root package.json pins no clockgrove devDependency");
   await mkdir(directory);
-  const tarballs = path.join(directory, "tarball");
-  const { stdout } = await exec(process.execPath, [PACK_SCRIPT, tarballs], root);
-  const tarball = stdout.trim().split("\n").at(-1).trim();
   const paths = toolchain(directory);
   await mkdir(paths.project);
   await writeFile(
@@ -65,7 +64,7 @@ export async function installToolchain(directory) {
       ["install", "--no-audit", "--no-fund", "--ignore-scripts", "--save-dev", spec],
       paths.project,
     );
-  await install(tarball);
+  await install(`clockgrove@${pinned}`);
   const manifest = JSON.parse(
     await readFile(path.join(paths.project, "node_modules/clockgrove/package.json"), "utf8"),
   );

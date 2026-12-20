@@ -1,4 +1,4 @@
-// The third party's path: the published `clockgrove` toolchain, packed to a tarball and installed in
+// The third party's path: the published `clockgrove` toolchain, installed from npm at the pinned version in
 // an empty directory with no engine checkout (tests/toolchain.setup.mjs), runs a local world from a
 // pack outside this repository with the console's origin allowed. The console, served with no world
 // of its own, signs in with the typed world origin and the printed owner credential, keeps both in
