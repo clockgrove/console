@@ -26,7 +26,7 @@ The engine has no UI. The console is one of its clients and uses only the engine
 
 ## Try it
 
-You need Linux, [Node.js 26.15.0](https://nodejs.org/) with Corepack, and, to run a world locally, PostgreSQL 18 with pgvector 0.8 (0.8.6 or later) on `PATH`, as the `clockgrove` package asks. [mise](https://mise.jdx.dev/) installs the right Node.js and pnpm from `mise.toml`.
+You need Linux, [Node.js 26.15.0](https://nodejs.org/) with Corepack, and, to run a world locally, PostgreSQL 18 with pgvector 1.0.x or 0.8.6+ on `PATH`, as the `clockgrove` package asks. [mise](https://mise.jdx.dev/) installs the right Node.js and pnpm from `mise.toml`.
 
 ```bash
 git clone https://github.com/clockgrove/console.git
@@ -35,16 +35,13 @@ corepack enable
 pnpm install --frozen-lockfile --ignore-scripts      # the console, the engine's SDK (@clockgrove/client) and its world command (clockgrove), from npm
 ```
 
-The install alone is enough for `pnpm check`, `pnpm test` and `pnpm build`. Starting a local world, by `pnpm dev` and the browser journeys, also needs what the `clockgrove` package's README asks of `world dev`: PostgreSQL 18 with pgvector 0.8.6 or later in the 0.8 series on `PATH`. The PostgreSQL apt repository's pgvector package is now 1.x, which the world command refuses, so on Debian or Ubuntu install PostgreSQL 18 from that repository and build pgvector 0.8.7 from its tag, as pgvector's README installs it on Linux:
+The install alone is enough for `pnpm check`, `pnpm test` and `pnpm build`. Starting a local world, by `pnpm dev` and the browser journeys, also needs what the `clockgrove` package's README asks of `world dev`: "PostgreSQL 18 with pgvector 1.0.x or 0.8.6+ on `PATH`". On Debian or Ubuntu, install both from the PostgreSQL apt repository:
 
 ```bash
 sudo apt-get update
 sudo apt-get install -y postgresql-common
 sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-sudo apt-get install -y postgresql-18 postgresql-server-dev-18 build-essential
-git clone --depth 1 --branch v0.8.7 https://github.com/pgvector/pgvector.git "${TMPDIR:-/tmp}/pgvector"
-make -C "${TMPDIR:-/tmp}/pgvector" PG_CONFIG=/usr/lib/postgresql/18/bin/pg_config
-sudo make -C "${TMPDIR:-/tmp}/pgvector" install PG_CONFIG=/usr/lib/postgresql/18/bin/pg_config
+sudo apt-get install -y postgresql-18 postgresql-18-pgvector
 export PATH="/usr/lib/postgresql/18/bin:$PATH"
 ```
 
@@ -60,7 +57,7 @@ pnpm dev
 
 The console works on any world that names its origin. To use it on a local world of your own, started from the engine's published toolchain, [`clockgrove`](https://www.npmjs.com/package/clockgrove) on npm, with your own pack:
 
-1. Start your local world with the console's origin. In your project, with PostgreSQL 18 and pgvector 0.8 on `PATH`:
+1. Start your local world with the console's origin. In your project, with PostgreSQL 18 and pgvector on `PATH`:
 
    ```bash
    npm install --save-dev clockgrove
