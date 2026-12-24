@@ -16,7 +16,7 @@
     "test:browser": "vitest run --config tests/vitest.browser.config.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
+    "@biomejs/biome": "2.6.11",
     "@clockgrove/client": "0.13.0",
     "@types/node": "26.6.12",
     "@typescript/native": "npm:typescript@7.0.2",
@@ -24,8 +24,8 @@
     "clockgrove": "0.17.0",
     "playwright": "1.66.0",
     "typescript": "npm:@typescript/typescript6@6.0.2",
-    "vite": "8.4.2",
+    "vite": "8.4.4",
     "vitest": "5.1.2",
-    "wrangler": "4.173.1"
+    "wrangler": "4.175.0"
   }
 }
