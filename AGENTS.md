@@ -22,6 +22,7 @@ This repository is the owner console for Clockgrove worlds: a public, MIT-licens
 - Never use `pgrep -f` or `pkill -f`.
 - Use an existing library before writing your own, and name the choice in the pull request.
 - GitHub issues, pull requests and checks are the delivery record. Each issue has a native type (`Feature`, `Task`, `Bug`) and one priority label (`P0`, `P1`, `P2`). File every issue with Pendulum's `pendulum file-issue` (the `pendulum-file` skill): it sets the native issue type (`Feature`, `Task` or `Bug`) and exactly one of `P0`, `P1`, `P2`, refuses an issue without both and verifies both once filed.
+- **No shared lists.** A change adds no entry to a file that unrelated changes also add to when the item can carry it itself. A list that must exist is sorted and checked against what it lists.
 
 ## Commands
 
