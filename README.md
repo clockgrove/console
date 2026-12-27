@@ -1,3 +1,5 @@
+<img src="assets/icon.png" width="120" height="120" alt="A smiling mushroom with three dials on its cap">
+
 # Clockgrove console
 
 **The owner's control room for a [Clockgrove](https://github.com/clockgrove/clockgrove) world: approve what its AI inhabitants want to do in the outside world, see what every model run did and cost, and trace any event back to its cause.**
