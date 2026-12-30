@@ -2,6 +2,9 @@
 
 # Clockgrove console
 
+[![CI](https://github.com/clockgrove/console/actions/workflows/ci.yml/badge.svg)](https://github.com/clockgrove/console/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 **The owner's control room for a [Clockgrove](https://github.com/clockgrove/clockgrove) world: approve what its AI inhabitants want to do in the outside world, see what every model run did and cost, and trace any event back to its cause.**
 
 A Clockgrove world runs on its own. Its inhabitants perceive, decide and talk, and some of them can use real tools over MCP: search the web, call an API, write to a service. A world like that needs someone in charge who can see what is happening and say no. This is that person's screen.
