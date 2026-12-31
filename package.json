@@ -16,16 +16,16 @@
     "test:browser": "vitest run --config tests/vitest.browser.config.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.11",
-    "@clockgrove/client": "0.13.0",
+    "@biomejs/biome": "2.6.12",
+    "@clockgrove/client": "0.55.0",
     "@types/node": "26.6.12",
     "@typescript/native": "npm:typescript@7.0.2",
     "axe-core": "4.14.1",
-    "clockgrove": "0.17.0",
-    "playwright": "1.66.0",
+    "clockgrove": "0.171.0",
+    "playwright": "1.66.1",
     "typescript": "npm:@typescript/typescript6@6.0.2",
-    "vite": "8.4.4",
+    "vite": "8.4.5",
     "vitest": "5.1.2",
-    "wrangler": "4.175.0"
+    "wrangler": "4.177.0"
   }
 }
